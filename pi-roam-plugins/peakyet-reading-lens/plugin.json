@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "peakyet.reading-lens",
-	"version": "0.3.1",
+	"version": "0.4.0",
 	"title": "Reading Lens",
 	"description": "Marks key outcomes, recommendations and limitations in completed Pi answers with a translucent green highlighter."
 }

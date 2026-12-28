@@ -47,9 +47,88 @@ it("paints across Markdown nodes, preserves the footer, and unregisters on unmou
 	await page.screen.findByText("Original footer");
 	const name = "peakyet-reading-lens";
 	await waitFor(() => assert.equal(CSS.highlights.get(name)?.size, 1));
-	assert.equal(String([...(CSS.highlights.get(name) ?? [])][0]), "Built the editor for offline use.");
+	assert.equal(words()[0], "Built the editor for offline use.");
 	const el = page.screen.getByText("the editor");
 	assert.notEqual(getComputedStyle(el, `::highlight(${name})`).backgroundColor, "rgba(0, 0, 0, 0)");
 	await page.user.click(page.screen.getByText("Close"));
 	await waitFor(() => assert.equal(CSS.highlights.has(name), false));
+});
+
+const first = "Built a canvas for offline use.";
+const second = "Fixed the export dialog.";
+function Row({ id, lead }: { id: string; lead: string }) {
+	const text = `${lead} It also works with keyboard shortcuts.`;
+	return (
+		<div data-row-key={id}>
+			<article data-transcript-answer="final">
+				<div data-transcript-markdown="">
+					<p>{text}</p>
+				</div>
+				<AnswerFoot
+					answer={{ key: id, markdown: text }}
+					arrived={false}
+					time={null}
+					timeNode={null}
+					quote={null}
+					quoteButton={null}
+					copy={null}
+					BuiltIn={() => <span>Footer {id}</span>}
+				/>
+			</article>
+		</div>
+	);
+}
+function words() {
+	return Array.from(CSS.highlights.get("peakyet-reading-lens") ?? [], (r) => {
+		const copy = new Range();
+		copy.setStart(r.startContainer, r.startOffset);
+		copy.setEnd(r.endContainer, r.endOffset);
+		return copy.toString();
+	}).sort();
+}
+it("keeps both highlights after a new reply, row moves and Markdown replacement", async () => {
+	const page = await componentPage({ as: "owner" });
+	page.render(
+		<div>
+			<Row id="one" lead={first} />
+		</div>,
+	);
+	await waitFor(() => assert.deepEqual(words(), [first]));
+	page.render(
+		<div>
+			<Row id="one" lead={first} />
+			<Row id="two" lead={second} />
+		</div>,
+	);
+	await waitFor(() => assert.deepEqual(words(), [first, second]));
+	const row = document.querySelector('[data-row-key="one"]')!;
+	const parent = row.parentElement!;
+	const next = row.nextSibling;
+	row.remove();
+	parent.insertBefore(row, next);
+	await waitFor(() => assert.deepEqual(words(), [first, second]), { timeout: 1000 });
+	// Check the browser's painted highlight over each answer, not just the JS registry.
+	if (typeof CSS.highlights.highlightsFromPoint === "function") {
+		for (const id of ["one", "two"])
+			await waitFor(
+				() => {
+					const text = document.querySelector(`[data-row-key="${id}"] p`)!.firstChild!;
+					const letter = new Range();
+					letter.setStart(text, 0);
+					letter.setEnd(text, 1);
+					const rect = letter.getBoundingClientRect();
+					assert.ok(
+						CSS.highlights
+							.highlightsFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)
+							.some((result) => result.highlight === CSS.highlights.get("peakyet-reading-lens")),
+					);
+				},
+				{ timeout: 1000 },
+			);
+	}
+	const body = row.querySelector("[data-transcript-markdown]")!;
+	body.replaceWith(body.cloneNode(true));
+	await waitFor(() => assert.deepEqual(words(), [first, second]), { timeout: 1000 });
+	page.render(null);
+	await waitFor(() => assert.deepEqual(words(), []));
 });

@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.4.0]
+
+Keep highlights when earlier transcript rows move or redraw. Restore saved sentence positions when older answers reappear.
+
 ## [0.3.1]
 
 Keep valid highlights despite rejected drafts, rank locally on empty selections and show helper status on the answer time.

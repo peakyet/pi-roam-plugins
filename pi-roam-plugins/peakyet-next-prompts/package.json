@@ -1,6 +1,6 @@
 {
 	"name": "peakyet-next-prompts",
-	"version": "0.4.3",
+	"version": "0.5.0",
 	"description": "Suggests editable drafts above the prompt. Choose any available chat model and a Q&A history window, including Whole conversation, for shared analysis with Reading Lens.",
 	"keywords": [
 		"pi-roam-plugin"
@@ -27,7 +27,8 @@
 		"test:page": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 --test-force-exit \"test/*.test.tsx\""
 	},
 	"exports": {
-		"./contract": "./contract.ts"
+		"./contract": "./contract.ts",
+		"./analysis": "./analysis.ts"
 	},
 	"files": [
 		"*.ts",

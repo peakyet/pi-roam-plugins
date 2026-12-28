@@ -1,4 +1,17 @@
-import { arr, int, obj, oneOf, opt, Session, SessionId, type Static, str } from "@earendil-works/pi-roam/v1";
+import {
+	arr,
+	bool,
+	int,
+	nul,
+	obj,
+	oneOf,
+	opt,
+	Session,
+	SessionId,
+	type Static,
+	str,
+	union,
+} from "@earendil-works/pi-roam/v1";
 import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { extension } from "./plugin.ts";
 
@@ -20,4 +33,17 @@ export const Insights = extension.remote("insights", {
 	admission: obj({}),
 	state: { recent: arr(Result) },
 	ticks: { read: { gives: ["recent"] } },
+});
+
+/** Long-lived, session-private sentence positions. Never copy conversation text to the archive. */
+export const MarkKey = { conversation: ConversationKey, key: str({ max: 80 }) };
+export const Positions = obj({ whole: bool(), indices: arr(int({ min: 0 }), { max: 2 }) });
+export type Positions = Static<typeof Positions>;
+export const SavedHighlights = extension.remote("saved-highlights", {
+	version: 1,
+	params: { session: SessionId, ...MarkKey },
+	hostAddress: ({ session }) => Session({ session }),
+	admission: obj({}),
+	state: { positions: union([Positions, nul()]) },
+	ticks: { read: { gives: ["positions"] } },
 });

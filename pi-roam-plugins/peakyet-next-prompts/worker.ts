@@ -14,6 +14,7 @@ import { ModelProviderCode } from "@earendil-works/pi-roam/v1/worker/providers";
 import { assess, instructions } from "./analysis.ts";
 import { type Insight, Insights } from "./contract.ts";
 import { Definitions } from "./definitions.ts";
+import { HighlightStore, serveHighlights } from "./highlight-store.ts";
 import { finalText, fitCurrent, payload, previous, question } from "./history.ts";
 import { completionBudget, request, resolveModel, sourceLabel } from "./inference.ts";
 import { extension } from "./plugin.ts";
@@ -21,6 +22,7 @@ import { ALL, modelKey, Options, target } from "./settings.ts";
 
 const Results = extension.registry<Insight[], Insight[]>("results", { version: 2 });
 export default defineFacet((host) => {
+	serveHighlights(host);
 	host.serve(Results, { compose: (table) => table[0]?.value ?? [] });
 	host.serve(
 		Insights,
@@ -34,6 +36,7 @@ export default defineFacet((host) => {
 		const settings = part.registry(SessionSettings);
 		const harness = part.registry(SessionHarness);
 		const session = part.registry(WorkerRuntime).value.session;
+		const archive = part.get(HighlightStore, {});
 		const recent = part.writable<Insight[]>([]);
 		const busy = part.writable(0);
 		part.contribute(Results, recent);
@@ -169,6 +172,16 @@ export default defineFacet((host) => {
 									"visible chars",
 									visible.length,
 								);
+							const indices = result.highlights
+								.map((quote) => current.a.indexOf(quote))
+								.filter((index) => index >= 0);
+							if (indices.length && !life.signal.aborted) {
+								try {
+									await archive.save({ conversation, key: row.key, positions: { whole, indices } }, context);
+								} catch {
+									console.warn("Conversation helper: could not save highlight positions");
+								}
+							}
 							stage = "recording usage";
 							if (!open.closing && harness.value === open)
 								await open.durable.commit(

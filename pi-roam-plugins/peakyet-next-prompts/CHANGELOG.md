@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.5.0]
+
+Save highlight positions per answer in its session, separately from the recent suggestions and usage cache.
+
 ## [0.4.3]
 
 Show the model, per-call cost and cache percentage in a short tooltip. Keep brief warnings only when relevant.

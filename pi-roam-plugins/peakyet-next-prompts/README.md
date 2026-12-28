@@ -22,7 +22,7 @@ One set of personal settings applies across your sessions. The helper does not c
 
 The worker uses Pi's provider permissions. No tools, no extra agent or chat messages. Reasoning calls have up to 3,072 output tokens including reasoning, non-reasoning calls up to 1,024, subject to provider limits. Direct DeepSeek chat completions use JSON mode. The timeout is 90 seconds for Whole conversation or 20 seconds otherwise; reported usage counts toward session spending. If unavailable, local rules take over without switching to another paid provider.
 
-The last 20 results are in memory per session worker and visible under session Read permission. Model answers may omit chips if no useful next step exists. Hover a button to see its source. On failure, unavailable model, old replies or a cold cache, English/Chinese rules in `prompts.ts` provide local choices. Suggestions are drafts, not instructions to trust or automatically send.
+The last 20 results are in memory per session worker and visible under session Read permission. Model highlight selections are retained beyond this cache in the session store: only the conversation key, answer key, sentence indices and whole-mode flag are saved. The read-only per-answer lookup requires session Read. Scrolling or reopening never runs the model. Model answers may omit chips if no useful next step exists. Hover a button to see its source. On failure, unavailable model, old replies or a cold cache, English/Chinese rules in `prompts.ts` provide local choices. Suggestions are drafts, not instructions to trust or automatically send.
 
 Development: `npm ci --ignore-scripts`, `npm run check`, `npm test`, `npm run test:page` (Chrome/Chromium). After editing this folder, use **Apply** on the Plugins page.
 

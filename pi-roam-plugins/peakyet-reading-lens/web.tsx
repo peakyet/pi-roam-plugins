@@ -1,11 +1,14 @@
 import { defineFacet, type SessionId } from "@earendil-works/pi-roam/v1";
+import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { Components, componentOf, useHeld } from "@earendil-works/pi-roam/v1/web";
 import { AnswerFoot, type AnswerFootProps } from "@earendil-works/pi-roam/v1/web/transcript";
-import { Insights } from "peakyet-next-prompts/contract";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { sentences } from "peakyet-next-prompts/analysis";
+import { Insights, SavedHighlights } from "peakyet-next-prompts/contract";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { selected } from "./rank.ts";
 import "./lens.module.css";
 
+const stored = ["positions"] as const;
 const recent = ["recent"] as const;
 const name = "peakyet-reading-lens";
 export default defineFacet((_host, self) => {
@@ -18,13 +21,14 @@ function LensFoot(props: AnswerFootProps) {
 	const { answer, BuiltIn } = props;
 	// AnswerFoot exposes only an answer key. Resolve the host session from its enclosing
 	// Pi Roam transcript, not the active tab (split panes can show several sessions).
-	const [scope, setScope] = useState<{ session: SessionId; conversation: string }>();
+	const [scope, setScope] = useState<{ session: SessionId; conversation: ConversationKey }>();
 	useLayoutEffect(() => {
 		const transcript = marker.current?.closest<HTMLElement>("[data-transcript]");
 		const host = transcript?.closest<HTMLElement>("[data-coding-session],[data-transcript-session]");
 		const session = host?.dataset.codingSession ?? host?.dataset.transcriptSession;
 		const conversation = transcript?.dataset.transcript;
-		if (session && conversation) setScope({ session: session as SessionId, conversation });
+		if (session && conversation && /^[1-9][0-9]*$/u.test(conversation))
+			setScope({ session: session as SessionId, conversation: conversation as ConversationKey });
 	}, []);
 	const results = useHeld(Insights, scope ? { session: scope.session } : undefined, recent);
 	const hit =
@@ -32,26 +36,47 @@ function LensFoot(props: AnswerFootProps) {
 			? results.held.data.recent.find((r) => r.key === answer.key && r.conversation === scope?.conversation)
 			: undefined;
 	// A bad draft need not invalidate the model's independent sentence selection.
-	const quotes = hit?.highlights;
+	// The last 20 results are hot; older rows read just their own saved selections.
+	const archive = useHeld(
+		SavedHighlights,
+		scope && results.kind === "ready" && !hit && answer.key.length <= 80 ? { ...scope, key: answer.key } : undefined,
+		stored,
+	);
+	const positions = archive.kind === "ready" ? archive.held.data.positions : undefined;
+	const quotes = useMemo(() => {
+		if (hit) return hit.highlights;
+		if (!positions) return;
+		const lines = sentences(answer.markdown, positions.whole);
+		return positions.indices.flatMap((i) => (lines[i] ? [lines[i]] : []));
+	}, [hit, positions, answer.markdown]);
 	const label = hit?.phase === "pending" ? "Conversation helper: analyzing…" : hit?.source;
 	const timeNode = label && props.timeNode ? <span title={label}>{props.timeNode}</span> : props.timeNode;
 
-	useEffect(() => {
-		if (!answer.markdown.trim()) return;
-		const root = marker.current
-			?.closest('[data-transcript-answer="final"]')
-			?.querySelector("[data-transcript-markdown]");
-		if (!root || !CSS.highlights || typeof Highlight === "undefined") return;
-		let dispose = paint(root, quotes);
-		// A path or mention can resolve into a chip after the answer is committed.
-		const changes = new MutationObserver(() => {
-			dispose();
-			dispose = paint(root, quotes);
-		});
-		changes.observe(root, { childList: true, subtree: true, characterData: true });
+	useLayoutEffect(() => {
+		const article = marker.current?.closest('[data-transcript-answer="final"]');
+		if (!article || !answer.markdown.trim() || !CSS.highlights || typeof Highlight === "undefined") return;
+		// Pi can replace the Markdown container when the streamed row becomes a
+		// historical one. Observe its parent and look the current body up on redraw.
+		const row = article.closest("[data-row-key]");
+		let dispose: (() => void) | undefined;
+		const redraw = () => {
+			dispose?.();
+			const root = article.querySelector("[data-transcript-markdown]");
+			dispose = root ? paint(root, quotes) : undefined;
+		};
+		redraw();
+		const changes = new MutationObserver(redraw);
+		changes.observe(article, { childList: true, subtree: true, characterData: true });
+		// Offscreen transcript rows use content-visibility:auto. Refresh the paint
+		// when a row comes back, even when React kept the same text elements.
+		const visible = (event: Event) => {
+			if (event.target === row && !(event as ContentVisibilityAutoStateChangeEvent).skipped) redraw();
+		};
+		row?.addEventListener("contentvisibilityautostatechange", visible);
 		return () => {
 			changes.disconnect();
-			dispose();
+			row?.removeEventListener("contentvisibilityautostatechange", visible);
+			dispose?.();
 		};
 	}, [answer, quotes]);
 	return (
@@ -97,19 +122,24 @@ function paint(root: Element, quotes: readonly string[] | undefined) {
 		blocks.push(block);
 	}
 	const group = CSS.highlights.get(name) ?? new Highlight();
-	const ranges: Range[] = [];
+	const ranges: StaticRange[] = [];
 	for (const { block, start, end } of selected(blocks, quotes)) {
 		const runs = blocks[block]?.runs;
 		const from = runs?.findLast((r) => r.offset <= start),
 			to = runs?.findLast((r) => r.offset < end);
 		if (!from || !to) continue;
-		const range = new Range();
-		range.setStart(from.node, start - from.offset);
-		range.setEnd(to.node, end - to.offset);
+		// Live Ranges collapse to the old parent when a row moves. StaticRange
+		// stays anchored to its text nodes, and redraw handles actual text edits.
+		const range = new StaticRange({
+			startContainer: from.node,
+			startOffset: start - from.offset,
+			endContainer: to.node,
+			endOffset: end - to.offset,
+		});
 		group.add(range);
 		ranges.push(range);
 	}
-	if (ranges.length) CSS.highlights.set(name, group);
+	if (ranges.length && !CSS.highlights.has(name)) CSS.highlights.set(name, group);
 	return () => {
 		for (const range of ranges) group.delete(range);
 		if (!group.size && CSS.highlights.get(name) === group) CSS.highlights.delete(name);
