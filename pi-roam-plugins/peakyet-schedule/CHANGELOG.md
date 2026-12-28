@@ -1,0 +1,25 @@
+# Changelog
+
+## [0.5.1]
+
+Fixed hover padding and font-weight overrides that resized New task. Replaced bright blue primary buttons with theme-aware neutral colors and added a geometry regression test.
+
+## [0.5.0]
+
+Added model-supported inference effort selection to task creation and saved-session confirmation.
+
+## [0.4.0]
+
+Redesigned the manager as a macOS-inspired utility window with a status sidebar, single task list, compact toolbar and responsive layout.
+
+## [0.3.0]
+
+Fixed composer dropdowns, confirmed saved models, and added New task with workspace and model selection to Schedule manager.
+
+## [0.2.0]
+
+Added a cross-session Schedule manager with prompt search, status filters and editing.
+
+## [0.1.0]
+
+Scheduled session prompts.

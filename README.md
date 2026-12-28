@@ -10,6 +10,7 @@ A set of plugins for Pi Roam, built for the peakyet project. Each folder under `
 | `peakyet-live-page` | `peakyet.live-page` — Live page | Previews HTML files of the peakyet project with their scripts and sibling files running, with a reading toolbar, equation magnifier, bookmarks and highlights; sends questions about a selected passage or area to the session's agent. |
 | `peakyet-next-prompts` | `peakyet.next-prompts` — Next Prompts | Suggests two editable follow-up drafts above the prompt box after an answer. The model, the Q&A history window (up to Whole conversation) and the shared helper are chosen in **Your settings → Conversation helper**. |
 | `peakyet-reading-lens` | `peakyet.reading-lens` — Reading Lens | Marks key outcomes, recommendations and limitations in completed Pi answers with a translucent green highlighter. |
+| `peakyet-schedule` | `peakyet.schedule` — Schedule | Sends one-time or repeating prompts to a session’s main agent from a server-side queue. |
 
 See each folder's `README.md` for details and its `CHANGELOG.md` for changes.
 
@@ -21,6 +22,7 @@ pi-roam-plugins/
   peakyet-live-page/
   peakyet-next-prompts/
   peakyet-reading-lens/
+  peakyet-schedule/
 ```
 
 `peakyet-reading-lens` imports the contract package of `peakyet-next-prompts`, so keep those two folders alongside each other. Next Prompts and Reading Lens share one analysis call and one set of settings (`Conversation helper`).
@@ -31,7 +33,7 @@ Add a plugin's folder (or the repository) as a plugin source in Pi Roam — on t
 
 ## Privacy and cost
 
-Archive cleaner and Live page make no network requests. Next Prompts and Reading Lens share a helper model call when an answer finishes: the latest question and answer text (and, depending on the chosen history window, earlier Q&A pairs) are sent to the selected model provider and count toward the session's spending. To turn paid calls off, choose **Local rules only** in **Your settings → Conversation helper**; both plugins then work from local English/Chinese rules alone.
+Archive cleaner and Live page make no network requests. Schedule submits prompts to the session agent, with normal model charges and tool access. Next Prompts and Reading Lens share a helper model call when an answer finishes: the latest question and answer text (and, depending on the chosen history window, earlier Q&A pairs) are sent to the selected model provider and count toward the session's spending. To turn paid calls off, choose **Local rules only** in **Your settings → Conversation helper**; both plugins then work from local English/Chinese rules alone.
 
 ## Develop
 
