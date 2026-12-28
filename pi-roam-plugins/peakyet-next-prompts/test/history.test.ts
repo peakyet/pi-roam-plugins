@@ -68,8 +68,8 @@ it("reuses identical prefixes when appending short turns, bounds history, and su
 	const next = { q: "Show traffic", a: ["Added traffic."] };
 	assert.ok(payload(2, [pair], next).startsWith(`${payload(2, [], pair)}\n`));
 	assert.equal(payload(2, [pair, pair, pair], next).split("\n").length, 3);
-	assert.equal(payload(0, [pair], next), JSON.stringify(next));
-	assert.equal(payload(-1, [pair], next), JSON.stringify({ a: next.a }));
+	assert.equal(payload(0, [pair], next), JSON.stringify({ q: next.q, a: [[0, next.a[0]]] }));
+	assert.equal(payload(-1, [pair], next), JSON.stringify({ a: [[0, next.a[0]]] }));
 });
 it("switches independently of chat and reports cache reads, not writes", () => {
 	assert.equal(target(defaults.model, null)?.id, "deepseek-flash");
@@ -125,4 +125,16 @@ it("fits very long current exchanges without splitting the reply indices", () =>
 	assert.equal(budget.trimmed, true);
 	assert.deepEqual(turn.a, ["OK.", "A little more."]);
 	assert.ok(budget.remaining >= 0);
+});
+
+it("keeps table rows as context and makes the following prose ID explicit", () => {
+	const pair = {
+		q: "How do you store highlights?",
+		a: ["Yes.", "| indices | Sentence positions |", "Only the sentence numbers are saved."],
+	};
+	assert.deepEqual(JSON.parse(payload(ALL, [], pair)).a, [
+		[null, pair.a[0]],
+		[null, pair.a[1]],
+		[2, pair.a[2]],
+	]);
 });

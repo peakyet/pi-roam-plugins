@@ -1,7 +1,7 @@
 import type { Context } from "@earendil-works/pi-roam/v1";
 import { INPUT_ENTRY, inputAuthor, saidParts } from "@earendil-works/pi-roam/v1/harness";
 import type { Cursor, EntryId, EntryRecord, RunEndApi } from "@earendil-works/pi-roam/v1/worker";
-import { cleanText, sentences } from "./analysis.ts";
+import { cleanText, labeled, sentences } from "./analysis.ts";
 import { person } from "./personal.ts";
 import { ALL, type Config } from "./settings.ts";
 
@@ -70,7 +70,7 @@ export async function previous(
 				if (q !== undefined && pending?.length) {
 					const pair = { q, a: pending };
 					if (whole) {
-						budget.remaining -= size(JSON.stringify(pair)) + 1;
+						budget.remaining -= size(serialize(pair)) + 1;
 						if (budget.remaining < 0) {
 							budget.trimmed = true;
 							return pairs.reverse();
@@ -97,7 +97,7 @@ function size(text: string) {
  * Reserve space for instructions, provider formatting and the output. */
 export function fitCurrent(current: Pair, window: number, system: string, outputReserve = 1024) {
 	const room = Math.max(0, window - outputReserve - size(system) - 512);
-	let bytes = size(JSON.stringify(current));
+	let bytes = size(serialize(current));
 	const trimmed = bytes > room;
 	if (trimmed) {
 		// Keep the current reply's indices aligned with the original array.
@@ -105,7 +105,7 @@ export function fitCurrent(current: Pair, window: number, system: string, output
 		bytes = size(JSON.stringify({ q: current.q, a: [] }));
 		let kept = 0;
 		for (const sentence of current.a) {
-			const added = size(JSON.stringify(sentence)) + (kept ? 1 : 0);
+			const added = size(JSON.stringify(labeled(sentence, kept))) + (kept ? 1 : 0);
 			if (bytes + added > room) break;
 			kept++;
 			bytes += added;
@@ -115,10 +115,14 @@ export function fitCurrent(current: Pair, window: number, system: string, output
 	return { remaining: room - bytes, trimmed };
 }
 
+function serialize({ q, a }: { q?: string; a: string[] }) {
+	return JSON.stringify({ q, a: a.map(labeled) });
+}
+
 /** Serialize the same pair the same way on successive turns. No clock, changing
  * counters, selection metadata or per-turn prefixes. Short pairs replay verbatim. */
 export function payload(history: Config["history"], prior: Pair[], current: Pair) {
-	if (history === ALL) return [...prior, current].map((pair) => JSON.stringify(pair)).join("\n");
+	if (history === ALL) return [...prior, current].map(serialize).join("\n");
 	const records =
 		history > 0
 			? prior.slice(-history).map(({ q, a }) => {
@@ -129,9 +133,9 @@ export function payload(history: Config["history"], prior: Pair[], current: Pair
 						brief.push(line);
 						room -= line.length;
 					}
-					return JSON.stringify({ q: q.slice(0, 500), a: brief });
+					return serialize({ q: q.slice(0, 500), a: brief });
 				})
 			: [];
-	records.push(JSON.stringify(history === -1 ? { a: current.a } : current));
+	records.push(serialize(history === -1 ? { a: current.a } : current));
 	return records.join("\n");
 }

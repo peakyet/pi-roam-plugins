@@ -13,6 +13,7 @@ import {
 	union,
 } from "@earendil-works/pi-roam/v1";
 import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
+import { MAX_HIGHLIGHTS } from "./limits.ts";
 import { extension } from "./plugin.ts";
 
 /** Read-only, session-scoped. No browser may submit text or trigger a paid call. */
@@ -37,10 +38,10 @@ export const Insights = extension.remote("insights", {
 
 /** Long-lived, session-private sentence positions. Never copy conversation text to the archive. */
 export const MarkKey = { conversation: ConversationKey, key: str({ max: 80 }) };
-export const Positions = obj({ whole: bool(), indices: arr(int({ min: 0 }), { max: 2 }) });
+export const Positions = obj({ whole: bool(), indices: arr(int({ min: 0 }), { max: MAX_HIGHLIGHTS }) });
 export type Positions = Static<typeof Positions>;
 export const SavedHighlights = extension.remote("saved-highlights", {
-	version: 1,
+	version: 2,
 	params: { session: SessionId, ...MarkKey },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),

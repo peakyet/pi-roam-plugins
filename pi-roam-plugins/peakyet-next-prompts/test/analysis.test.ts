@@ -68,3 +68,33 @@ it("allows slightly longer natural language, but still rejects controls, command
 	);
 	assert.deepEqual(value?.suggestions, [text]);
 });
+
+it("does not accept an unpaintable table row as a highlight", () => {
+	const lines = [
+		"| indices | Selected sentence positions, starting from zero |",
+		"Only positions are stored.",
+		"The table is local.",
+	];
+	assert.deepEqual(decode('{"highlights":[0,1],"suggestions":[]}', lines)?.highlights, [lines[1]]);
+});
+
+it("accepts different selection sizes without padding and caps only at five distinct highlights", () => {
+	const texts = Array.from({ length: 18 }, (_, i) => `Important fact number ${i}.`);
+	for (let count = 0; count <= 5; count++) {
+		const ids = [8, 3, 12, 10, 1].slice(0, count);
+		const result = decode(JSON.stringify({ highlights: ids, suggestions: [] }), texts);
+		assert.deepEqual(
+			result?.highlights,
+			ids.map((i) => texts[i]),
+		);
+	}
+	const extra = decode('{"highlights":[8,8,40,3,12,10,1,2],"suggestions":["Try one","Try two","Try three"]}', texts);
+	assert.deepEqual(
+		extra?.highlights,
+		[8, 3, 12, 10, 1].map((i) => texts[i]),
+	);
+	assert.equal(extra?.suggestions?.length, 2);
+	const cut = assess('{"highlights":[8,3,12,10,1],"suggestions":["unfinished', texts, "length");
+	assert.deepEqual(cut.highlights, extra?.highlights);
+	assert.equal(decode('{"highlights":[0,1],"suggestions":[]}', texts.slice(0, 2))?.highlights.length, 1);
+});

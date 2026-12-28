@@ -1,7 +1,11 @@
 import {
 	and,
+	arr,
+	bool,
 	eq,
+	evolveTable,
 	type FacetHost,
+	int,
 	json,
 	method,
 	obj,
@@ -16,13 +20,19 @@ import { MarkKey, Positions, SavedHighlights } from "./contract.ts";
 import { extension } from "./plugin.ts";
 
 // The worker has a separate store for each session. Only worker code can write.
-const Rows = extension.table("answer-highlights", {
+// The original two-index JSON schema has its own fingerprint in 1.12.
+// Widening the limit preserves existing values, without regenerating them.
+const originalPositions = obj({ whole: bool(), indices: arr(int({ min: 0 }), { max: 2 }) });
+const original = extension.table("answer-highlights", {
 	version: 1,
-	columns: { conversation: str<ConversationKey>(), key: str(), positions: json(Positions, { version: 1 }) },
+	columns: { conversation: str<ConversationKey>(), key: str(), positions: json(originalPositions, { version: 1 }) },
 	key: ["conversation", "key"],
 });
+const Rows = evolveTable(original, (t) =>
+	t.json("positions", json(Positions, { version: 2, migrate: (old) => old as Positions })),
+);
 export const HighlightStore = extension.local("highlight-store", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: {
 		marks: queries(Positions, { answer: obj(MarkKey) }),

@@ -32,7 +32,8 @@ export function choose(blocks: readonly Block[]): Passage[] {
 	for (const [block, { text, emphasis }] of blocks.entries()) {
 		for (const { raw, at } of sentences(text)) {
 			const value = raw.trim();
-			const lead = length === 0;
+			// Short openers ("Yes.") are not candidates and must not consume the lead bonus.
+			const lead = candidates.length === 0;
 			length += value.length;
 			const chinese = han.test(value);
 			if (
@@ -51,7 +52,7 @@ export function choose(blocks: readonly Block[]): Passage[] {
 				(lead ? 4 : 0) +
 				(advice.test(value) ? 6 : 0) +
 				(outcome.test(value) ? 6 : 0) +
-				(bold ? 3 : 0) -
+				(bold ? (emphasis?.includes(start) ? 5 : 3) : 0) -
 				(filler.test(value) ? 8 : 0) -
 				(value.length > (chinese ? 80 : 175) ? 2 : 0);
 			candidates.push({ block, start, end, score, warning, value });
@@ -83,7 +84,8 @@ export function choose(blocks: readonly Block[]): Passage[] {
 export function selected(blocks: readonly Block[], quotes: readonly string[] | undefined): Passage[] {
 	if (!quotes?.length) return choose(blocks);
 	const ranges: Passage[] = [];
-	for (const quote of quotes.slice(0, 2)) {
+	// Model selections have already been bounded and deduplicated by the worker.
+	for (const quote of quotes) {
 		const target = quote.replace(/[\s*_~`]/gu, "");
 		if (!target) continue;
 		for (const [block, { text }] of blocks.entries()) {

@@ -132,3 +132,40 @@ it("keeps both highlights after a new reply, row moves and Markdown replacement"
 	page.render(null);
 	await waitFor(() => assert.deepEqual(words(), []));
 });
+it("shows a takeaway on a table-heavy reply with a short introduction", async () => {
+	const page = await componentPage({ as: "owner" });
+	const takeaway = "The original answer text is not duplicated in the highlight table.";
+	const text = `Yes. There are two different types of storage: temporary development files and permanent highlight storage.
+
+| Location | Purpose |
+|---|---|
+| Cost logs | Cost calculation test logs |
+
+These are **not required for the plugins to operate** and are not committed to Git.
+
+| Field | Meaning |
+|---|---|
+| indices | Selected sentence positions, starting from zero |
+
+**${takeaway}**
+
+When you reopen a conversation, Reading Lens reads the saved positions, locates those sentences in the original answer and paints them green again.`;
+	page.render(
+		<article data-transcript-answer="final">
+			<div data-transcript-markdown="">
+				<Markdown text={text} />
+			</div>
+			<AnswerFoot
+				answer={{ key: "tables", markdown: text }}
+				arrived={false}
+				time={null}
+				timeNode={null}
+				quote={null}
+				quoteButton={null}
+				copy={null}
+				BuiltIn={() => null}
+			/>
+		</article>,
+	);
+	await waitFor(() => assert.deepEqual(words(), [takeaway]), { timeout: 1500 });
+});

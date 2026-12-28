@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "peakyet.next-prompts",
-	"version": "0.5.0",
+	"version": "0.6.0",
 	"title": "Next Prompts",
 	"description": "Suggests editable drafts above the prompt. Choose any available chat model and a Q&A history window, including Whole conversation, for shared analysis with Reading Lens."
 }

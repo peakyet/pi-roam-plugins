@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.6.0]
+
+Let the helper select up to five highlights based on answer density. Keep the separate limit of two suggested prompts.
+
+## [0.5.1]
+
+Label sentences explicitly and exclude Markdown table rows from selectable highlights without renumbering stored answers.
+
 ## [0.5.0]
 
 Save highlight positions per answer in its session, separately from the recent suggestions and usage cache.

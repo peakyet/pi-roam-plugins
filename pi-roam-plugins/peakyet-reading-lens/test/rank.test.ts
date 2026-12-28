@@ -45,3 +45,32 @@ it("maps AI choices over inline formatting and Unicode; falls back locally when 
 	assert.equal(selected(blocks, []).length, 1);
 	assert.deepEqual(selected(blocks, ["unmatched"]), choose(blocks));
 });
+
+it("recovers a prose takeaway when old selections point to two skipped table rows", () => {
+	const blocks = [
+		{
+			text: "Yes. There are two different types of storage: temporary development files and permanent highlight storage.",
+		},
+		{ text: "I checked, and some are still there." },
+		{ text: "The original answer text is not duplicated in the highlight table.", emphasis: [0] },
+	];
+	const rows = [
+		"| /tmp/np-cost-*.log | Cost calculation test logs |",
+		"| indices | Selected sentence positions, starting from zero |",
+	];
+	assert.equal(selected(blocks, rows)[0]?.block, 2);
+	assert.equal(selected(blocks.slice(0, 2), rows)[0]?.start, 5);
+});
+
+it("maps all five selected sentences without dropping later takeaways", () => {
+	const blocks = Array.from({ length: 15 }, (_, i) => ({ text: `Key finding ${i}. More details follow.` }));
+	const chosen = [1, 4, 7, 10, 13];
+	const marks = selected(
+		blocks,
+		chosen.map((i) => `Key finding ${i}.`),
+	);
+	assert.deepEqual(
+		marks.map((m) => m.block),
+		chosen,
+	);
+});

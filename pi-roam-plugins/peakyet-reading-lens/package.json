@@ -1,6 +1,6 @@
 {
 	"name": "peakyet-reading-lens",
-	"version": "0.4.0",
+	"version": "0.4.2",
 	"description": "Marks key outcomes, recommendations and limitations in completed Pi answers with a translucent green highlighter.",
 	"keywords": [
 		"pi-roam-plugin"

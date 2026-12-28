@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.2]
+
+Render all highlights selected by the helper, including up to five distinct takeaways on longer answers.
+
+## [0.4.1]
+
+Recover a prose takeaway when earlier saved selections point to tables and a short opener precedes the answer.
+
 ## [0.4.0]
 
 Keep highlights when earlier transcript rows move or redraw. Restore saved sentence positions when older answers reappear.
