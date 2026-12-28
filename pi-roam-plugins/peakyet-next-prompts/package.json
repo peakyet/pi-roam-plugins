@@ -1,0 +1,39 @@
+{
+	"name": "peakyet-next-prompts",
+	"version": "0.4.3",
+	"description": "Suggests editable drafts above the prompt. Choose any available chat model and a Q&A history window, including Whole conversation, for shared analysis with Reading Lens.",
+	"keywords": [
+		"pi-roam-plugin"
+	],
+	"license": "MIT",
+	"type": "module",
+	"engines": {
+		"node": ">=26.15.1"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-roam": "^1.12.0"
+	},
+	"devDependencies": {
+		"@earendil-works/pi-roam": "1.12.0",
+		"@biomejs/biome": "2.3.5",
+		"@testing-library/dom": "10.4.2",
+		"@types/node": "22.19.19",
+		"typescript": "7.1.1-rc"
+	},
+	"scripts": {
+		"format": "biome check --write .",
+		"check": "tsc -p . && biome check --error-on-warnings . && pi-roam plugin check .",
+		"test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 \"test/*.test.ts\"",
+		"test:page": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 --test-force-exit \"test/*.test.tsx\""
+	},
+	"exports": {
+		"./contract": "./contract.ts"
+	},
+	"files": [
+		"*.ts",
+		"*.tsx",
+		"*.css",
+		"plugin.json",
+		"CHANGELOG.md"
+	]
+}

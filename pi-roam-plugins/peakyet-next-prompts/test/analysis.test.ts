@@ -1,0 +1,70 @@
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import { assess, decode, sentences } from "../analysis.ts";
+
+it("sends bounded prose instead of code, quoted messages, and link destinations", () => {
+	const text =
+		"Fixed **the editor**. [Safari](https://example.org) still needs testing.\n> A quote\n```js\nconst foo = 123;\n```";
+	assert.deepEqual(sentences(text), ["Fixed the editor.", "Safari still needs testing."]);
+	assert.ok(sentences("Some text. ".repeat(5000)).length <= 80);
+});
+it("decodes one valid pair and only selects from original sentences", () => {
+	const lines = ["Created a canvas.", "Click to draw.", "No stylus support yet."];
+	const suggestions = ["Add stylus support", "Show me the canvas controls"];
+	assert.deepEqual(decode(JSON.stringify({ highlights: [0, 2], suggestions }), lines), {
+		highlights: [lines[0], lines[2]],
+		suggestions,
+	});
+	assert.equal(decode("no json", lines), undefined);
+});
+const lines = ["Built the canvas.", "Drag to draw.", "Safari still needs testing."];
+it("keeps the good field and good items despite bad indices, duplicates, or unsafe drafts", () => {
+	assert.deepEqual(
+		decode(
+			JSON.stringify({
+				highlights: [8, "fake", "2", 0, 0],
+				suggestions: ["/quit", "Add SVG export", "Add SVG export", "Run `foo`"],
+			}),
+			lines,
+		),
+		{ highlights: [lines[2], lines[0]], suggestions: ["Add SVG export"] },
+	);
+	const result = assess('{"highlights":[2],"suggestions":["/bad"]}', lines, "stop");
+	assert.equal(result.phase, "fallback");
+	assert.deepEqual(result.highlights, [lines[2]]);
+	assert.match(result.detail, /invalid drafts/u);
+	const only = assess('{"highlights":[22],"suggestions":["Add SVG export"]}', lines, "stop");
+	assert.equal(only.phase, "ready");
+	assert.deepEqual(only.suggestions, ["Add SVG export"]);
+	assert.deepEqual(only.highlights, []);
+});
+it("handles a length stop without fabricating the missing part of a draft", () => {
+	const truncated = assess('{"highlights":[0,2],"suggestions":["Half a', lines, "length");
+	assert.equal(truncated.phase, "fallback");
+	assert.match(truncated.detail, /token limit/u);
+	assert.deepEqual(truncated.highlights, [lines[0], lines[2]]);
+	assert.deepEqual(truncated.suggestions, []);
+	const complete = assess('{"highlights":[0],"suggestions":["Add SVG export"]}', lines, "length");
+	assert.equal(complete.phase, "ready");
+	assert.deepEqual(complete.suggestions, ["Add SVG export"]);
+});
+it("reports empty and invalid JSON differently from an intentionally closed task", () => {
+	const empty = assess('{"highlights":[],"suggestions":[]}', lines, "stop");
+	assert.equal(empty.phase, "ready");
+	assert.match(empty.detail, /no follow-up/u);
+	assert.match(empty.detail, /local highlighting/u);
+	assert.match(assess("", lines, "stop").detail, /no visible output/u);
+	assert.match(assess("not json", lines, "stop").detail, /invalid JSON/u);
+	const bad = assess("sensitive text", lines, "error");
+	assert.equal(bad.phase, "fallback");
+	assert.doesNotMatch(bad.detail, /sensitive/u);
+});
+
+it("allows slightly longer natural language, but still rejects controls, commands and oversized items", () => {
+	const text = "Show how to export the existing diagrams for a class using a phone and a tablet";
+	const value = decode(
+		JSON.stringify({ highlights: [0], suggestions: ["A".repeat(101), "Run `code`", "/quit", "Do\nthis", text] }),
+		lines,
+	);
+	assert.deepEqual(value?.suggestions, [text]);
+});

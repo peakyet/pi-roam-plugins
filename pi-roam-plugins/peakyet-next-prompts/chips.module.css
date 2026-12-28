@@ -1,0 +1,63 @@
+.row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	min-width: 0;
+}
+/* An empty registration must not leave a gap below the prompt. */
+[data-composer-below]:has(.anchor):not(:has(> * > :not(.anchor))),
+.row:has(+ [data-composer] [data-composer-chat-mode="on"]) {
+	display: none;
+}
+.chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	padding: 8px 14px 8px 9px;
+	background: transparent;
+	color: var(--semantic-color-text-primary, CanvasText);
+	border: 1px solid var(--semantic-color-border-secondary, color-mix(in srgb, currentColor 16%, transparent));
+	border-radius: 22px;
+	font: inherit;
+	font-size: 14px;
+	line-height: 1.35;
+	text-align: start;
+	max-width: 100%;
+	overflow-wrap: anywhere;
+	cursor: pointer;
+	box-shadow: 0 1px 2px rgb(0 0 0 / 4%);
+}
+.chip svg {
+	flex: none;
+}
+.chip path {
+	stroke: var(--semantic-color-background-canvas, Canvas);
+}
+.chip:hover {
+	background: color-mix(in srgb, currentColor 6%, transparent);
+	border-color: color-mix(in srgb, currentColor 27%, transparent);
+}
+.chip:focus-visible {
+	outline: 2px solid currentColor;
+	outline-offset: 2px;
+}
+.chip:active {
+	background: color-mix(in srgb, currentColor 10%, transparent);
+}
+@media (pointer: coarse) {
+	.chip {
+		min-height: 44px;
+	}
+}
+.settings {
+	padding: 16px;
+	color: var(--semantic-color-text-primary);
+}
+.settings p {
+	font-size: 14px;
+	line-height: 1.45;
+	color: var(--semantic-color-text-secondary);
+	margin: 14px 0;
+}
