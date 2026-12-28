@@ -1,4 +1,5 @@
-// The plugin's texts people read: the Archive fold's delete button, the confirm and its outcome.
+// The plugin's texts people read: the Archive fold's delete button, the confirm and its outcome; and the leftovers
+// button that removes the uploads and scratch folders of deleted sessions.
 
 import { formatNumber } from "@earendil-works/pi-roam/v1";
 import { archiveCleanerPlugin } from "./plugin.ts";
@@ -13,6 +14,14 @@ export const messages = archiveCleanerPlugin.messages({
 			`${formatNumber(count)} more stay archived: you may not delete them here (you need Move where they live).`,
 		confirmAct: "Delete all",
 		nothing: "No archived sessions here you may delete.",
+		cleanLeftovers: "Clean up leftovers of deleted sessions",
+		leftoversTitle: (count: number) =>
+			`Delete ${formatNumber(count)} leftover ${count === 1 ? "folder" : "folders"}?`,
+		leftoversText: (size: string) =>
+			`Pictures and files of sessions that no longer exist (${size}). This can't be undone.`,
+		leftoversAct: "Delete leftovers",
+		leftoversFailed: (count: number) =>
+			count === 1 ? "1 folder couldn't be removed." : `${formatNumber(count)} folders couldn't be removed.`,
 	},
 	de: {
 		deleteAll: "Alle archivierten Sitzungen löschen",
@@ -24,5 +33,17 @@ export const messages = archiveCleanerPlugin.messages({
 			`${formatNumber(count)} weitere bleiben archiviert: Du darfst sie hier nicht löschen (dafür brauchst du Move an ihrem Ort).`,
 		confirmAct: "Alle löschen",
 		nothing: "Keine archivierten Sitzungen hier, die du löschen darfst.",
+		cleanLeftovers: "Reste gelöschter Sitzungen aufräumen",
+		leftoversTitle: (count: number) =>
+			count === 1
+				? "1 übrig gebliebenen Ordner löschen?"
+				: `${formatNumber(count)} übrig gebliebene Ordner löschen?`,
+		leftoversText: (size: string) =>
+			`Bilder und Dateien von Sitzungen, die es nicht mehr gibt (${size}). Das lässt sich nicht rückgängig machen.`,
+		leftoversAct: "Reste löschen",
+		leftoversFailed: (count: number) =>
+			count === 1
+				? "1 Ordner konnte nicht entfernt werden."
+				: `${formatNumber(count)} Ordner konnten nicht entfernt werden.`,
 	},
 });

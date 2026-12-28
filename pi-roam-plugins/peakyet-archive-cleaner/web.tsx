@@ -1,30 +1,45 @@
 // The archive cleaner's page facet: a trash button on the coding rail's Archive fold line that deletes every archived
-// session at once.
+// session at once, and an eraser beside it that deletes the leftovers of deleted sessions.
 //
-// The coding plugin draws the Archive fold (`pi.coding.archive-section`) and gives no slot on its line, so the button is
-// put beside the fold's chevron through a portal into the fold line's end (`[data-coding-archive-fold]`'s last child).
-// Pressed, it loads every page of the archive list (`useArchived`), waits for each live parent's hold to say whether
-// the reader has Move there, then asks once in a `ConfirmSheet`; the sheet's own call removes each archived session
-// through its parent's `removeWorkspace` and shows any refusal itself. Only sessions are removed here (never archived
-// projects or other places); a session whose parent gives no Move is left archived and said so in the confirm.
+// The coding plugin draws the Archive fold (`pi.coding.archive-section`) and gives no slot on its line, so the buttons
+// are put beside the fold's chevron through a portal into the fold line's end (`[data-coding-archive-fold]`'s last
+// child).
+// Pressed, the trash button loads every page of the archive list (`useArchived`), waits for each live parent's hold to
+// say whether the reader has Move there, then asks once in a `ConfirmSheet`; the sheet's own call removes each archived
+// session through its parent's `removeWorkspace` and shows any refusal itself. Only sessions are removed here (never
+// archived projects or other places); a session whose parent gives no Move is left archived and said so in the confirm.
+//
+// The eraser holds `Leftovers` (This device's uploads and scratch folders no workspace has now: the Pi's owners only)
+// and scans it once; while any is found it shows beside the trash, and its confirm removes them all through the same
+// object, then scans again (a folder the machine refused stays, and a note says how many).
 
 import { IconButton, Text } from "@earendil-works/elanor-react";
-import { type Context, defineFacet, Translations, Workspace, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import {
+	type Context,
+	defineFacet,
+	formatBytes,
+	Translations,
+	Workspace,
+	type WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	ConfirmSheet,
 	DeleteIcon,
 	ErrorLine,
+	InkEraserIcon,
 	useAction,
 	useArchived,
+	useHeld,
 	useHeldEach,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import { CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import styles from "./button.module.css";
 import { messages } from "./messages.ts";
+import { type LeftoverScan, Leftovers } from "./own.ts";
 import { archiveCleanerPlugin } from "./plugin.ts";
 
 /** The archive list's screen: one of the page's own, so its hold serves every visit and the rail's Archive fold is apart. */
@@ -64,9 +79,50 @@ function useFoldEnd(): HTMLElement | null {
 	return end;
 }
 
+/** What the eraser shows while the rail is up: the leftovers scanned, the confirm asked, and the clean's failures. */
+function useLeftovers() {
+	const { t } = useMessages(messages);
+	const hold = useHeld(Leftovers, {}, []);
+	const held = hold.kind === "ready" ? hold.held.plain : undefined;
+	const action = useAction();
+	const [report, setReport] = useState<LeftoverScan | undefined>(undefined);
+	const [asking, setAsking] = useState(false);
+	const [note, setNote] = useState<string | undefined>(undefined);
+	// One scan per hold: the rail may redraw around it many times.
+	const scanned = useRef<unknown>(undefined);
+	useEffect(() => {
+		if (held === undefined || scanned.current === held) return;
+		scanned.current = held;
+		void (async () => {
+			const answer = await action.overlap((ctx) => held.scan({}, ctx));
+			if (answer.kind === "done") setReport(answer.value);
+		})();
+	}, [held, action]);
+	const folders = report?.folders.length ?? 0;
+	return {
+		visible: held !== undefined && report !== undefined && folders > 0,
+		report,
+		asking,
+		note,
+		ask: () => {
+			setNote(undefined);
+			setAsking(true);
+		},
+		close: () => setAsking(false),
+		remove: async (ctx: Context) => {
+			if (held === undefined) return;
+			const cleaned = await held.clean({}, ctx);
+			// What the machine refused stays a leftover: the scan says what is left, the note how many failed.
+			setReport(await held.scan({}, ctx));
+			setNote(cleaned.failed.length === 0 ? undefined : t("leftoversFailed", cleaned.failed.length));
+		},
+	};
+}
+
 /** The Archive fold's trash button: delete every archived session the reader may delete, after one confirm. */
 export function ArchiveCleanerButton({ root }: { readonly root: WorkspaceId }) {
 	const { t } = useMessages(messages);
+	const leftovers = useLeftovers();
 	const archived = useArchived(root, SCREEN);
 	const ready = archived.kind === "ready" ? archived : undefined;
 	const rows = ready?.rows;
@@ -122,29 +178,47 @@ export function ArchiveCleanerButton({ root }: { readonly root: WorkspaceId }) {
 
 	return (
 		<>
-			{shown &&
-				end !== null &&
+			{end !== null &&
 				createPortal(
-					<IconButton
-						aria-label={t("deleteAll")}
-						aria-busy={phase === "loading"}
-						className={styles.clear}
-						data-archive-cleaner-button=""
-						density="compact"
-						disabled={phase === "loading"}
-						hierarchy="tertiary"
-						// Before the fold's chevron (the DOM node is appended after it).
-						style={{ order: -1 }}
-						onClick={() => {
-							setNote(undefined);
-							setPhase("loading");
-						}}
-					>
-						<DeleteIcon />
-					</IconButton>,
+					<>
+						{leftovers.visible && (
+							<IconButton
+								aria-label={t("cleanLeftovers")}
+								className={styles.clear}
+								data-archive-cleaner-leftovers=""
+								density="compact"
+								hierarchy="tertiary"
+								// Before the trash button and the fold's chevron (both appended after it).
+								style={{ order: -2 }}
+								onClick={leftovers.ask}
+							>
+								<InkEraserIcon />
+							</IconButton>
+						)}
+						{shown && (
+							<IconButton
+								aria-label={t("deleteAll")}
+								aria-busy={phase === "loading"}
+								className={styles.clear}
+								data-archive-cleaner-button=""
+								density="compact"
+								disabled={phase === "loading"}
+								hierarchy="tertiary"
+								// Before the fold's chevron (the DOM node is appended after it).
+								style={{ order: -1 }}
+								onClick={() => {
+									setNote(undefined);
+									setPhase("loading");
+								}}
+							>
+								<DeleteIcon />
+							</IconButton>
+						)}
+					</>,
 					end,
 				)}
 			{note !== undefined && <Text data-archive-cleaner-note="">{note}</Text>}
+			{leftovers.note !== undefined && <Text data-archive-cleaner-leftovers-note="">{leftovers.note}</Text>}
 			{loader.error !== undefined && <ErrorLine text={loader.error} />}
 			{phase === "asking" && (
 				<ConfirmSheet
@@ -154,6 +228,16 @@ export function ArchiveCleanerButton({ root }: { readonly root: WorkspaceId }) {
 					onConfirm={removeAll}
 					onClose={() => setPhase("idle")}
 					data={{ "data-archive-cleaner-confirm": "" }}
+				/>
+			)}
+			{leftovers.visible && leftovers.asking && leftovers.report !== undefined && (
+				<ConfirmSheet
+					title={t("leftoversTitle", leftovers.report.folders.length)}
+					text={t("leftoversText", formatBytes(leftovers.report.bytes))}
+					act={t("leftoversAct")}
+					onConfirm={leftovers.remove}
+					onClose={leftovers.close}
+					data={{ "data-archive-cleaner-leftovers-confirm": "" }}
 				/>
 			)}
 		</>

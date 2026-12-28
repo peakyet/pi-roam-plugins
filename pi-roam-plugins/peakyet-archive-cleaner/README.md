@@ -8,6 +8,18 @@ place gives you Move (the same tick that lets you delete a session by hand). Arc
 left alone; sessions you may not delete stay archived and the confirm says how many. The button shows only while something is
 archived, and on a desktop only while the Archive line is hovered or has keyboard focus (a touch screen shows it always).
 
+## Leftovers
+
+Deleting a session removes its worker and its rows, never the folders it left on This device: its uploads folder (pasted
+pictures and files, and images written by `generate_images`, in `~/.local/share/pi/uploads/<workspace>`) and its scratch
+folder (`~/.local/share/pi/scratch/<session>`). An eraser beside the trash button finds those folders — only folders named
+as a workspace id that no workspace has now, changed more than a minute ago, so a session being made or saved is never
+taken; archived sessions still have their line, so theirs stay and so do files and links named otherwise.
+
+It shows only while there is something to clean, and only for the Pi's owners. Pressing it asks once, naming how many
+folders and how many bytes they hold; the confirm removes them and says how many the machine refused. A folder the machine
+refuses stays listed, so the eraser stays too and a second press tries again.
+
 ## Develop
 
 ```sh

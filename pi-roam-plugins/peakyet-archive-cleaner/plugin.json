@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "peakyet.archive-cleaner",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"title": "Archive cleaner",
-	"description": "Deletes archived sessions in one click: a trash button on the coding rail's Archive line that permanently removes every archived session you may delete."
+	"description": "Deletes archived sessions in one click, and cleans up what deleted sessions leave on This device: their uploads and scratch folders."
 }
