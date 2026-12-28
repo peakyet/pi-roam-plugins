@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "peakyet.live-page",
+	"version": "0.1.0",
+	"title": "Live page",
+	"description": "Previews HTML files of the peakyet project with their scripts and sibling files, and sends questions about a selected passage or area to the session's agent."
+}

@@ -1,0 +1,24 @@
+/* The trash button on the Archive fold line, like an archived row's Delete: gray at rest, red on hover or focus. */
+.clear,
+.clear svg {
+	color: var(--semantic-color-icon-secondary);
+}
+
+.clear:hover,
+.clear:hover svg,
+.clear:focus-visible,
+.clear:focus-visible svg {
+	color: var(--semantic-color-text-negative);
+}
+
+/* On a desktop it shows only while the Archive fold line is hovered or has the keyboard's focus, like a row's Delete;
+ * on a touch screen (no hover) it stays shown. */
+@media (hover: hover) and (width >= 48rem) {
+	.clear {
+		opacity: 0;
+	}
+
+	[data-coding-archive-fold]:is(:hover, :has(:focus-visible)) .clear {
+		opacity: 1;
+	}
+}
