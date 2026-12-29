@@ -5,13 +5,13 @@ import { fileURLToPath } from "node:url";
 
 const source = fileURLToPath(new URL("../", import.meta.url));
 
-// Roam 1.12's test host lives in node_modules. Give the test plugin its own root beside that host.
-export function stage() {
+// Give the fixture its own root. Test files need the dev dependencies; a production build can omit them.
+export function stage({ nodeModules = true }: { nodeModules?: boolean } = {}) {
 	const root = mkdtempSync(join(tmpdir(), "schedule-test-"));
 	const cwd = join(root, "schedule");
 	const close = () => rmSync(root, { recursive: true, force: true });
 	try {
-		symlinkSync(join(source, "node_modules"), join(root, "node_modules"), "junction");
+		if (nodeModules) symlinkSync(join(source, "node_modules"), join(root, "node_modules"), "junction");
 		for (const file of [
 			"plugin.json",
 			"package.json",

@@ -1,4 +1,3 @@
-import { ScheduleIcon } from "@earendil-works/elanor-icons-react/schedule";
 import { Button, IconButton } from "@earendil-works/elanor-react";
 import { defineFacet, Me, PI_WORKSPACE, sessionOf, Translations, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
@@ -111,7 +110,21 @@ function Clock({ where }: ComposerButtonProps) {
 					);
 			}}
 		>
-			<ScheduleIcon />
+			{/* Pi 1.12 does not export a clock icon; its icon package is not a web host package. */}
+			<svg
+				width="18"
+				height="18"
+				viewBox="0 0 24 24"
+				fill="none"
+				stroke="currentColor"
+				strokeWidth="1.8"
+				strokeLinecap="round"
+				aria-hidden="true"
+				focusable="false"
+			>
+				<circle cx="12" cy="12" r="9" />
+				<path d="M12 6v6l4 2" />
+			</svg>
 		</IconButton>
 	);
 }
