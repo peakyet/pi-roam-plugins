@@ -2,14 +2,23 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	type PiRoamPrincipal,
+	sessionOf,
+	until,
+	withAbortSignal,
+} from "@earendil-works/pi-roam/v1";
+import { callerKey, SessionAccess } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { owner, TEST_MODEL_PROVIDER, testHarness, testServer, thingsStore } from "@earendil-works/pi-roam/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
+import { discoverWorkerSchedules, withWorkerSchedule } from "../authority.ts";
 import { AgentSchedule, Manager, Schedule } from "../own.ts";
+import { Queue } from "../queue.ts";
 import { stage } from "./stage.ts";
 
-it("lets the delegated agents manage the owner's tasks, locally or across sessions, only while delegated", async (t) => {
+it("authorizes by Pi’s current source and target access, not a stored Schedule grant", async (t) => {
 	const { cwd, close } = stage();
 	const server = await testServer({ plugins: [cwd, TEST_MODEL_PROVIDER] }, context).catch((error: unknown) => {
 		close();
@@ -50,8 +59,13 @@ it("lets the delegated agents manage the owner's tasks, locally or across sessio
 		assert.ok(result);
 		return result;
 	}
-	assert.match((await script(list)).text, /must enable Agent access/);
-	assert.equal((await ownerAccess(true)).enabled, true);
+	assert.equal((await script(list)).isError, false);
+	const store = await thingsStore(server.host, context);
+	const guest = await store.createPerson({ name: "Guest", madeBy: { kind: "manual" } }, context);
+	const by = { kind: "person", person: principal.person } as const;
+	const guestParty = { kind: "person", person: guest } as const;
+	const sourceShare = { workspace: h.session, party: guestParty };
+
 	await assert.rejects(
 		other.host.root(async (ctx) => (await ctx.get(AgentSchedule, { session: h.session })).list({}, ctx), context),
 		/only this session's worker/,
@@ -67,6 +81,86 @@ it("lets the delegated agents manage the owner's tasks, locally or across sessio
 		context,
 		{ principal },
 	);
+	const target = JSON.stringify(other.session);
+	const crossList = `return await tools.schedule__list({ target: ${target} });`;
+	const discover = "return await tools.schedule__sessions({});";
+	const cross = await script(`
+		const { sessions } = await tools.schedule__sessions({});
+		const target = ${target};
+		const { tasks: [before] } = await tools.schedule__list({ target });
+		const { tasks } = await tools.schedule__edit({ target, before, draft: { prompt: "Edited across sessions", at: ${at}, repeat: "daily" } });
+		return { found: sessions.includes(target), before: before.prompt, after: tasks[0].prompt };
+	`);
+	assert.equal(cross.isError, false, cross.text);
+	assert.deepEqual(JSON.parse(cross.text.slice(cross.text.indexOf("{"))), {
+		found: true,
+		before: "Other task",
+		after: "Edited across sessions",
+	});
+
+	// Even a real session created for another account is not the owner's source.
+	const guestSession = sessionOf(
+		await store.makeWorkspace(
+			{
+				kind: SessionWorkspace.name,
+				workspace: store.pi,
+				name: "Guest session",
+				input: { shared: false },
+				by: guestParty,
+			},
+			context,
+		),
+	);
+	const guestWorker = await server.client({ kind: "worker", session: guestSession }, context);
+	await assert.rejects(
+		guestWorker.root(
+			async (ctx) => (await ctx.get(AgentSchedule, { session: guestSession })).list({ target: other.session }, ctx),
+			context,
+		),
+		/machine owner’s unshared sessions/,
+	);
+
+	// A role inherited from Global and one for another session's agents are
+	// both Pi sharing, even without a direct human share on the source.
+	await store.setRole({ workspace: store.pi, party: guestParty, role: "viewer", source: by, by }, context);
+	assert.match((await script(crossList)).text, /machine owner’s unshared sessions/);
+	await store.unsetRole({ workspace: store.pi, party: guestParty }, context);
+	const foreignWorker = { workspace: h.session, party: { kind: "agent", session: other.session } } as const;
+	await store.setRole({ ...foreignWorker, role: "viewer", source: by, by }, context);
+	assert.match((await script(crossList)).text, /machine owner’s unshared sessions/);
+	await store.unsetRole(foreignWorker, context);
+
+	// A role on the agent thing alone is enough to disqualify a source.
+	const agentThing = await server.host.root(async (ctx) => {
+		const access = await ctx.get(SessionAccess, { session: h.session, callerKey: callerKey(principal) });
+		return (await until(access.answer, () => true, ctx))?.agentThing;
+	}, context);
+	assert.ok(agentThing);
+	await store.setRole({ ...sourceShare, thing: agentThing, role: "participant", source: by, by }, context);
+	assert.match((await script(crossList)).text, /machine owner’s unshared sessions/);
+	await store.unsetRole({ ...sourceShare, thing: agentThing }, context);
+
+	// A 0.7.x database may still hold the old globally enabled grant. It gives
+	// a shared source no cross-session access even when it names this owner.
+	using db = new DatabaseSync(join(server.dataDir, "peakyet-schedule.sqlite"));
+	db.exec("CREATE TABLE cross_session_access (singleton INTEGER PRIMARY KEY, person TEXT NOT NULL) STRICT");
+	db.prepare("INSERT INTO cross_session_access VALUES (1, ?)").run(principal.person);
+
+	// A shared source cannot discover, read or write cross-session tasks. The
+	// separate local grant remains usable only for tasks in this same session.
+	await store.setRole({ ...sourceShare, role: "viewer", source: by, by }, context);
+	assert.match((await script(discover)).text, /machine owner’s unshared sessions/);
+	assert.match((await script(crossList)).text, /machine owner’s unshared sessions/);
+	assert.match(
+		(
+			await script(
+				`return await tools.schedule__add({ target: ${target}, at: ${at}, repeat: "once", prompt: "denied" });`,
+			)
+		).text,
+		/machine owner’s unshared sessions/,
+	);
+	assert.match((await script(list)).text, /enable local Agent access/);
+	assert.equal((await ownerAccess(true)).enabled, true);
 	const result = await script(`
 		const { tasks: [owner] } = await tools.schedule__list({});
 		const { tasks: paused } = await tools.schedule__pause({ id: owner.id });
@@ -83,40 +177,214 @@ it("lets the delegated agents manage the owner's tasks, locally or across sessio
 		prompts: ["Edited owner task"],
 	});
 	assert.equal((await ownerAccess(false)).enabled, false);
-	assert.match((await script(list)).text, /must enable Agent access/);
+	assert.match((await script(list)).text, /enable local Agent access/);
 	await server.host.root(
 		async (ctx) => {
 			const tasks = await (await ctx.get(Schedule, { session: h.session })).list({}, ctx);
 			assert.equal(tasks[0]?.prompt, "Edited owner task");
 			const untouched = await (await ctx.get(Schedule, { session: other.session })).list({}, ctx);
-			assert.equal(untouched[0]?.prompt, "Other task");
+			assert.equal(untouched[0]?.prompt, "Edited across sessions");
 		},
 		context,
 		{ principal },
 	);
-	const target = JSON.stringify(other.session);
-	const crossList = `return await tools.schedule__list({ target: ${target} });`;
-	const setCrossAccess = (enabled: boolean) =>
-		server.host.root(async (ctx) => (await ctx.get(Manager, {})).setCrossSessionAccess({ enabled }, ctx), context, {
-			principal,
-		});
-	assert.match((await script(crossList)).text, /enable Cross-session agent access/);
-	assert.equal((await setCrossAccess(true)).enabled, true);
-	const cross = await script(`
-		const { sessions } = await tools.schedule__sessions({});
-		const target = ${target};
-		const { tasks: [before] } = await tools.schedule__list({ target });
-		const { tasks } = await tools.schedule__edit({ target, before, draft: { prompt: "Edited across sessions", at: ${at}, repeat: "daily" } });
-		return { found: sessions.includes(target), before: before.prompt, after: tasks[0].prompt };
-	`);
-	assert.equal(cross.isError, false, cross.text);
-	assert.deepEqual(JSON.parse(cross.text.slice(cross.text.indexOf("{"))), {
-		found: true,
-		before: "Other task",
-		after: "Edited across sessions",
+	await store.unsetRole(sourceShare, context);
+	assert.match((await script(crossList)).text, /Edited across sessions/);
+
+	await store.setArchived({ parent: store.pi, workspace: other.session, archived: true }, context);
+	assert.match((await script(crossList)).text, /cannot send to the target session/);
+	assert.doesNotMatch((await script(discover)).text, new RegExp(other.session));
+
+	// A stale grant naming another person cannot change whose records get read.
+	db.prepare("UPDATE cross_session_access SET person=? WHERE singleton=1").run(guest);
+	assert.equal((await script(list)).isError, false);
+	assert.match((await script(list)).text, /Edited owner task/);
+	await store.setOwner({ person: guest, owner: true }, context);
+	assert.match((await script(discover)).text, /machine owner’s unshared sessions/);
+	assert.equal(db.prepare("SELECT person FROM cross_session_access WHERE singleton=1").get()?.person, guest);
+});
+
+it("decides prepared worker ACLs only at queue use and after the whole discovery join", async (t) => {
+	const { cwd, close } = stage();
+	const server = await testServer({ plugins: [cwd, TEST_MODEL_PROVIDER] }, context).catch((error: unknown) => {
+		close();
+		throw error;
 	});
-	assert.equal((await setCrossAccess(false)).enabled, false);
-	assert.match((await script(crossList)).text, /enable Cross-session agent access/);
+	const queue = new Queue(":memory:");
+	t.after(async () => {
+		try {
+			await server.close(context);
+		} finally {
+			queue.db.close();
+			close();
+		}
+	});
+	const { person } = await owner(server, context);
+	const by = { kind: "person", person } as const;
+	const store = await thingsStore(server.host, context);
+	const make = async (name: string) =>
+		sessionOf(
+			await store.makeWorkspace(
+				{
+					kind: SessionWorkspace.name,
+					workspace: store.pi,
+					name,
+					input: {},
+					by,
+				},
+				context,
+			),
+		);
+	const source = await make("Race source");
+	const first = await make("Prepared target");
+	const last = await make("Held target");
+	const guest = await store.createPerson({ name: "Race guest", madeBy: { kind: "manual" } }, context);
+	const share = { workspace: source, party: { kind: "person", person: guest } } as const;
+	const grant = { person, session: source };
+	const draft = { prompt: "Fixture only", repeat: "once", at: 100 } as const;
+	const lookup = () => queue;
+	const put = (q: Queue, scope: typeof grant) => q.add(scope, draft, 0);
+
+	await t.test("a source share after target preparation blocks the write", async () => {
+		const entered = Promise.withResolvers<void>();
+		const resume = Promise.withResolvers<void>();
+		const writing = server.host.root(
+			(root) =>
+				withWorkerSchedule(source, first, root, lookup, put, async () => {
+					entered.resolve();
+					await resume.promise;
+				}),
+			context,
+		);
+		const denied = assert.rejects(writing, /machine owner’s unshared sessions/);
+		try {
+			await entered.promise;
+			await store.setRole({ ...share, role: "viewer", source: by, by }, context);
+		} finally {
+			resume.resolve();
+		}
+		try {
+			await denied;
+			assert.deepEqual(queue.list({ person, session: first }), []);
+		} finally {
+			await store.unsetRole(share, context);
+		}
+	});
+
+	await t.test("discovery rechecks an already-prepared target after its other target resolves", async () => {
+		put(queue, { person, session: first });
+		put(queue, { person, session: last });
+		const firstPrepared = Promise.withResolvers<void>();
+		const lastPrepared = Promise.withResolvers<void>();
+		const resume = Promise.withResolvers<void>();
+		const discovering = server.host.root(
+			(root) =>
+				discoverWorkerSchedules(source, root, lookup, async (_kind, { session }) => {
+					if (session === first) firstPrepared.resolve();
+					if (session === last) {
+						lastPrepared.resolve();
+						await resume.promise;
+					}
+				}),
+			context,
+		);
+		try {
+			try {
+				await Promise.all([firstPrepared.promise, lastPrepared.promise]);
+				await store.setArchived({ parent: store.pi, workspace: first, archived: true }, context);
+			} finally {
+				resume.resolve();
+			}
+			assert.deepEqual(await discovering, { sessions: [last] });
+		} finally {
+			await store.setArchived({ parent: store.pi, workspace: first, archived: false }, context);
+		}
+	});
+
+	await t.test("discovery denies the whole result when its source becomes shared during the join", async () => {
+		const entered = Promise.withResolvers<void>();
+		const resume = Promise.withResolvers<void>();
+		const discovering = server.host.root(
+			(root) =>
+				discoverWorkerSchedules(source, root, lookup, async (_kind, { session }) => {
+					if (session === last) {
+						entered.resolve();
+						await resume.promise;
+					}
+				}),
+			context,
+		);
+		const denied = assert.rejects(discovering, /machine owner’s unshared sessions/);
+		try {
+			try {
+				await entered.promise;
+				await store.setRole({ ...share, role: "viewer", source: by, by }, context);
+			} finally {
+				resume.resolve();
+			}
+			await denied;
+		} finally {
+			await store.unsetRole(share, context);
+		}
+	});
+
+	async function cancelWrite(target: typeof source, phase: "target" | "local") {
+		const entered = Promise.withResolvers<void>();
+		const resume = Promise.withResolvers<void>();
+		const finished = Promise.withResolvers<void>();
+		const cancel = new AbortController();
+		const before = queue.list({ person, session: target });
+		const writing = server.host.root(
+			async (root) => {
+				try {
+					return await withWorkerSchedule(source, target, root, lookup, put, async (kind) => {
+						assert.equal(kind, phase);
+						entered.resolve();
+						await resume.promise;
+					});
+				} finally {
+					finished.resolve();
+				}
+			},
+			withAbortSignal(cancel.signal, context),
+		);
+		const denied = assert.rejects(writing, { name: "AbortError" });
+		await entered.promise;
+		cancel.abort();
+		resume.resolve();
+		// Chord rejects the outer call on abort, even while its handler is still running.
+		await Promise.all([denied, finished.promise]);
+		assert.deepEqual(queue.list({ person, session: target }), before);
+	}
+
+	await t.test("cancellation alone prevents a prepared cross-session write", () => cancelWrite(first, "target"));
+
+	await t.test("same-session fallback respects cancellation and grant revocation", async () => {
+		await store.setRole({ ...share, role: "viewer", source: by, by }, context);
+		queue.grantAgentAccess(grant);
+		try {
+			await cancelWrite(source, "local");
+			const entered = Promise.withResolvers<void>();
+			const resume = Promise.withResolvers<void>();
+			const writing = server.host.root(
+				(root) =>
+					withWorkerSchedule(source, source, root, lookup, put, async (kind) => {
+						assert.equal(kind, "local");
+						entered.resolve();
+						await resume.promise;
+					}),
+				context,
+			);
+			const denied = assert.rejects(writing, /enable local Agent access/);
+			await entered.promise;
+			queue.revokeAgentAccess(grant);
+			resume.resolve();
+			await denied;
+			assert.deepEqual(queue.list(grant), []);
+		} finally {
+			await store.unsetRole(share, context);
+		}
+	});
 });
 
 it("only admitted owners clear their own completed history", async (t) => {

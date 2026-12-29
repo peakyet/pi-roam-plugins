@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.8.0]
+
+The machine owner's unshared session agents can manage schedules across sessions using Pi's current access rules. Removed the old cross-session switch; the clock's local-only fallback remains.
+
 ## [0.7.1]
 
 Added one-click cleanup for completed task history.

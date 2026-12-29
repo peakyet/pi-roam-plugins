@@ -100,3 +100,32 @@ it("clears only completed entries of the calling owner across sessions", async (
 		["another-owners-done"],
 	);
 });
+it("opens databases with or without a legacy cross-session grant without changing it", (t) => {
+	const dir = mkdtempSync(join(tmpdir(), "schedule-legacy-"));
+	t.after(() => rmSync(dir, { recursive: true, force: true }));
+	for (const enabled of [false, true]) {
+		const file = join(dir, String(enabled));
+		const original = new Queue(file);
+		try {
+			original.db.exec(
+				"CREATE TABLE cross_session_access (singleton INTEGER PRIMARY KEY, person TEXT NOT NULL) STRICT",
+			);
+			if (enabled) original.db.prepare("INSERT INTO cross_session_access VALUES (1, ?)").run(scope.person);
+			original.add(scope, draft, 0);
+			original.grantAgentAccess(scope);
+		} finally {
+			original.db.close();
+		}
+		const reopened = new Queue(file);
+		try {
+			assert.equal(
+				reopened.db.prepare("SELECT person FROM cross_session_access").get()?.person,
+				enabled ? scope.person : undefined,
+			);
+			assert.equal(reopened.agentOwner(scope.session), scope.person);
+			assert.equal(reopened.list(scope)[0]?.prompt, draft.prompt);
+		} finally {
+			reopened.db.close();
+		}
+	}
+});

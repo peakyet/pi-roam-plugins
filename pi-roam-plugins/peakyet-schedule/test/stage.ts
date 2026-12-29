@@ -19,6 +19,7 @@ export function stage() {
 			"own.ts",
 			"queue.ts",
 			"server.ts",
+			"authority.ts",
 			"worker.ts",
 			"web.tsx",
 			"board.tsx",

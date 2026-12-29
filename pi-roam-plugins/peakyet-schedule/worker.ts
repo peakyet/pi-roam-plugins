@@ -29,7 +29,7 @@ export default defineFacet((host) => {
 });
 
 const ACCESS =
-	" Omit target for this session. A different target session requires Cross-session agent access in Schedule manager. Use schedule__sessions to discover targets with tasks.";
+	" Omit target for this session. The machine owner’s unshared sessions can use a different target if the owner can send there. Use schedule__sessions to discover targets with tasks.";
 const TIME =
 	" The first run (at) is a future Unix timestamp in milliseconds; repeat is once, hourly, daily, or weekly.";
 
@@ -38,7 +38,7 @@ function tools(session: SessionId) {
 		defineTool({
 			name: "schedule__sessions",
 			description:
-				"Lists session IDs with tasks in the cross-session owner's schedule, returning { sessions }. Requires Cross-session agent access.",
+				"Lists session IDs with the machine owner’s tasks where they can send, returning { sessions }. Available from the owner’s unshared sessions.",
 			parameters: obj({}),
 			structuredOutputSchema: ScheduledSessions,
 			replay: "safe",

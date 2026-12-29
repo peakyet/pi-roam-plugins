@@ -170,8 +170,8 @@ function Scheduler({ session, start }: { session?: SessionId; start?: ReturnType
 								/>{" "}
 								Agent access
 							</label>{" "}
-							Lets this session's agents read and manage your scheduled prompts here. Turning it off does not
-							cancel tasks.
+							Lets this session's agents manage your tasks here when they cannot use the machine owner’s default
+							access. Turning it off does not cancel tasks.
 						</p>
 					)}
 					{error && <p role="alert">{error}</p>}

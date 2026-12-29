@@ -307,21 +307,6 @@ it("keeps New task geometry and typography fixed on hover", async () => {
 	}
 });
 
-it("owner can enable and revoke cross-session access from the manager", async () => {
-	const page = await componentPage({ as: "owner" });
-	page.render(<BoardButton workspace={page.pi} />);
-	await page.user.click(await page.screen.findByRole("button", { name: "Schedule manager" }));
-	const checkbox = (await page.screen.findByRole("checkbox", {
-		name: "Cross-session agent access",
-	})) as HTMLInputElement;
-	await waitFor(() => assert.equal(checkbox.disabled, false));
-	assert.equal(checkbox.checked, false);
-	await page.user.click(checkbox);
-	await waitFor(() => assert.equal(checkbox.checked, true));
-	await page.user.click(checkbox);
-	await waitFor(() => assert.equal(checkbox.checked, false));
-});
-
 it("clears completed history in one click, even with a filter, and handles errors", async () => {
 	const page = await componentPage({ as: "owner" });
 	const session = sessionOf(
@@ -339,6 +324,7 @@ it("clears completed history in one click, even with a filter, and handles error
 		await page.user.click(await page.screen.findByRole("button", { name: "Schedule manager" }));
 		const clear = (await page.screen.findByRole("button", { name: "Clear completed" })) as HTMLButtonElement;
 		await page.screen.findByText("Completed fixture");
+		assert.equal(page.screen.queryByRole("checkbox", { name: "Cross-session agent access" }), null);
 		assert.equal(clear.disabled, false);
 
 		page.calls.refuse(Manager, "clearCompleted", new Error("Could not clear fixture."));

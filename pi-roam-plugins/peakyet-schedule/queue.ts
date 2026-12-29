@@ -17,7 +17,6 @@ export class Queue {
  CREATE INDEX IF NOT EXISTS due ON jobs(status,at);
  CREATE INDEX IF NOT EXISTS by_owner_session ON jobs(person,session);
  CREATE TABLE IF NOT EXISTS agent_access(session TEXT PRIMARY KEY, person TEXT NOT NULL) STRICT;
- CREATE TABLE IF NOT EXISTS cross_session_access(singleton INTEGER PRIMARY KEY CHECK(singleton=1), person TEXT NOT NULL) STRICT;
  UPDATE jobs SET status='failed',result='Interrupted; check the transcript before rescheduling.' WHERE status='sending'`);
 	}
 	agentOwner(session: SessionId) {
@@ -29,14 +28,6 @@ export class Queue {
 	}
 	revokeAgentAccess({ session, person }: Scope) {
 		this.db.prepare("DELETE FROM agent_access WHERE session=? AND person=?").run(session, person);
-	}
-	crossSessionOwner() {
-		const row = this.db.prepare("SELECT person FROM cross_session_access WHERE singleton=1").get();
-		return row?.person as PersonId | undefined;
-	}
-	setCrossSessionOwner(person: PersonId, enabled: boolean) {
-		if (enabled) this.db.prepare("INSERT OR REPLACE INTO cross_session_access VALUES (1, ?)").run(person);
-		else this.db.prepare("DELETE FROM cross_session_access WHERE singleton=1 AND person=?").run(person);
 	}
 	scheduledSessions(person: PersonId) {
 		return (
