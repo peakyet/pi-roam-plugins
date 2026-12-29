@@ -3,7 +3,8 @@ import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { Components, componentOf, useHeld } from "@earendil-works/pi-roam/v1/web";
 import { AnswerFoot, type AnswerFootProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { Insights, SavedHighlights } from "peakyet-next-prompts/contract";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useReplyHelpers } from "peakyet-next-prompts/web-scope";
+import { type RefObject, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type Span, selected } from "./rank.ts";
 import { savedQuotes } from "./saved-quotes.ts";
 import "./lens.module.css";
@@ -15,21 +16,50 @@ export default defineFacet((_host, self) => {
 	self.contribute(Components, [componentOf(AnswerFoot, LensFoot, { replaces: true })]);
 });
 
+type Scope = { readonly session: SessionId; readonly conversation: ConversationKey };
+type Marker = RefObject<HTMLSpanElement | null>;
+
 /** The footer mounts only once the final answer's last letter has appeared. */
 function LensFoot(props: AnswerFootProps) {
 	const marker = useRef<HTMLSpanElement>(null);
-	const { answer, BuiltIn } = props;
-	// AnswerFoot exposes only an answer key. Resolve the host session from its enclosing
+	const { BuiltIn } = props;
+	// AnswerFoot exposes only an answer key. Resolve the host from its enclosing
 	// Pi Roam transcript, not the active tab (split panes can show several sessions).
-	const [scope, setScope] = useState<{ session: SessionId; conversation: ConversationKey }>();
+	// Pi Roam keys the enclosing transcript by session and conversation.
+	const [scope, setScope] = useState<Scope | null>();
 	useLayoutEffect(() => {
 		const transcript = marker.current?.closest<HTMLElement>("[data-transcript]");
 		const host = transcript?.closest<HTMLElement>("[data-coding-session],[data-transcript-session]");
 		const session = host?.dataset.codingSession ?? host?.dataset.transcriptSession;
 		const conversation = transcript?.dataset.transcript;
-		if (session && conversation && /^[1-9][0-9]*$/u.test(conversation))
-			setScope({ session: session as SessionId, conversation: conversation as ConversationKey });
+		setScope(
+			session && conversation && /^[1-9][0-9]*$/u.test(conversation)
+				? { session: session as SessionId, conversation: conversation as ConversationKey }
+				: null,
+		);
 	}, []);
+	return (
+		<>
+			{scope === undefined ? (
+				<BuiltIn {...props} />
+			) : scope === null ? (
+				<ActiveLens footer={props} marker={marker} />
+			) : (
+				<ScopedLens footer={props} marker={marker} scope={scope} />
+			)}
+			<span hidden ref={marker} />
+		</>
+	);
+}
+
+function ScopedLens(props: { footer: AnswerFootProps; marker: Marker; scope: Scope }) {
+	const { session, conversation } = props.scope;
+	const { BuiltIn } = props.footer;
+	return useReplyHelpers(session, conversation) ? <ActiveLens {...props} /> : <BuiltIn {...props.footer} />;
+}
+
+function ActiveLens({ footer, marker, scope }: { footer: AnswerFootProps; marker: Marker; scope?: Scope }) {
+	const { answer, BuiltIn } = footer;
 	const results = useHeld(Insights, scope ? { session: scope.session } : undefined, recent);
 	const hit =
 		results.kind === "ready"
@@ -48,7 +78,7 @@ function LensFoot(props: AnswerFootProps) {
 		if (positions) return savedQuotes(answer.markdown, positions);
 	}, [hit, positions, answer.markdown]);
 	const label = hit?.phase === "pending" ? "Conversation helper: analyzing…" : hit?.source;
-	const timeNode = label && props.timeNode ? <span title={label}>{props.timeNode}</span> : props.timeNode;
+	const timeNode = label && footer.timeNode ? <span title={label}>{footer.timeNode}</span> : footer.timeNode;
 
 	useLayoutEffect(() => {
 		const article = marker.current?.closest('[data-transcript-answer="final"]');
@@ -84,13 +114,8 @@ function LensFoot(props: AnswerFootProps) {
 			row?.removeEventListener("contentvisibilityautostatechange", visible);
 			dispose?.();
 		};
-	}, [answer.markdown, quotes]);
-	return (
-		<>
-			<BuiltIn {...props} timeNode={timeNode} />
-			<span hidden ref={marker} />
-		</>
-	);
+	}, [answer.markdown, marker, quotes]);
+	return <BuiltIn {...footer} timeNode={timeNode} />;
 }
 
 type Run = { node: Text; offset: number };
