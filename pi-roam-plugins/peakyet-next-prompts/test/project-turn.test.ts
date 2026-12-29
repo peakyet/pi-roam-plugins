@@ -144,6 +144,7 @@ it("fails closed for coalesced or incomplete runs and nonfinal or out-of-chat re
 	assert.equal(await run([input({ kind: "person", person: person as never, name: "Owner" })]), undefined);
 	assert.equal(await run([input()]), undefined, "a second report is also a mixed run");
 	assert.equal(await run([input(author, here, "pi.user")]), undefined);
+	assert.equal(await run([{ ...reply(), model: [...reply().model!, ...input().model!] }]), undefined);
 	assert.equal(await run([{ ...reply(), kind: "pi.compaction" }]), undefined);
 	assert.equal(await run([reply(conversationId(thread))]), undefined);
 	assert.equal(await run([], reply(), { more: true }), undefined);
@@ -161,4 +162,23 @@ it("fails closed for coalesced or incomplete runs and nonfinal or out-of-chat re
 		BACKGROUND_CONTEXT,
 	);
 	assert.equal(skipped, undefined);
+});
+
+it("skips the reply if access changes during the isolation scan", async () => {
+	let allowed = true;
+	const result = await projectAnswer(
+		{
+			conversationId: here,
+			entry: async () => assert.fail("should not read the reply after access changed"),
+			entries: async () => {
+				allowed = false;
+				return { items: [] };
+			},
+		},
+		250 as EntryId,
+		265 as EntryId,
+		() => allowed,
+		BACKGROUND_CONTEXT,
+	);
+	assert.equal(result, undefined);
 });

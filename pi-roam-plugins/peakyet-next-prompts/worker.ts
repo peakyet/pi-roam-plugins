@@ -95,9 +95,12 @@ export default defineFacet((host) => {
 							const q = question(first, config.history === ALL);
 							const stillProject = () => {
 								const now = settings.value;
+								if (!now?.known || now.ended || open.closing || harness.value !== open) return false;
+								// Follow-chat can change providers without changing the helper settings.
+								const current = target(config.model, now.conversations.get(conversation)?.model ?? now.model);
 								return (
-									now?.known &&
-									!now.ended &&
+									current?.provider === choice.provider &&
+									current.id === choice.id &&
 									projectCompletion(first, api.conversationId, session, now, holding.value)
 								);
 							};

@@ -63,7 +63,7 @@ async function isolatedCompletion(
 				entry.kind !== "pi.compaction" &&
 				entry.kind !== INPUT_ENTRY &&
 				inputAuthor(entry) === undefined &&
-				entry.model?.[0]?.role !== "user",
+				!entry.model?.some((message) => message.role === "user"),
 		)
 	);
 }
@@ -79,6 +79,7 @@ export async function projectAnswer(
 	ctx: Context,
 ) {
 	if (!eligible() || !(await isolatedCompletion(api, first, answer, ctx))) return;
+	if (!eligible()) return;
 	const reply = await api.entry(answer, ctx);
 	if (reply?.conversationId === api.conversationId) return finalText(reply);
 }
