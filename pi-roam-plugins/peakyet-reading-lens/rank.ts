@@ -47,6 +47,9 @@ const sizeOf = (text: string) => Array.from(text.replace(/\s/gu, "")).length;
 type Candidate = Passage & {
 	value: string;
 	size: number;
+	boldSize: number;
+};
+type Ranked = Candidate & {
 	eligible: boolean;
 	strong: boolean;
 	warning: boolean;
@@ -66,25 +69,13 @@ function inventory(blocks: readonly Block[]) {
 			const end = start + slice.length;
 			const count = sizeOf(value);
 			size += count;
-			const chinese = (value.match(han)?.length ?? 0) >= count / 3;
-			const eligible =
-				/\p{L}/u.test(value) &&
-				count <= (chinese ? 125 : 260) &&
-				!/[:：]$/u.test(value) &&
-				!weak.some((pattern) => pattern.test(value));
 			while (emphasis[boldIndex] && emphasis[boldIndex].end <= start) boldIndex++;
 			let boldSize = 0;
 			for (let i = boldIndex; i < emphasis.length && emphasis[i].start < end; i++) {
 				const span = emphasis[i];
 				boldSize += sizeOf(text.slice(Math.max(start, span.start), Math.min(end, span.end)));
 			}
-			const warning = eligible && caution.test(value);
-			const recommended = eligible && advice.test(value);
-			const result = eligible && outcome.test(value);
-			const prominent = count >= (chinese ? 8 : 20) && boldSize / count >= 0.8;
-			const strong = eligible && (warning || recommended || result || prominent);
-			const score = (warning ? 10 : 0) + (recommended || result ? 6 : 0) + (boldSize ? 2 : 0);
-			candidates.push({ block, start, end, value, size: count, eligible, strong, warning, score });
+			candidates.push({ block, start, end, value, size: count, boldSize });
 		}
 	}
 	return { candidates, size };
@@ -92,7 +83,7 @@ function inventory(blocks: readonly Block[]) {
 
 type Inventory = ReturnType<typeof inventory>;
 
-function duplicate(a: Candidate, b: Candidate) {
+function duplicate(a: Ranked, b: Ranked) {
 	// Keep negative/conditional caveats separate, and don't conflate changed quantities.
 	if (a.warning !== b.warning || (a.value.match(/\p{N}+/gu) ?? []).join() !== (b.value.match(/\p{N}+/gu) ?? []).join())
 		return false;
@@ -109,14 +100,14 @@ function duplicate(a: Candidate, b: Candidate) {
 	return overlap >= 5 && overlap / (left.size + right.size - overlap) >= 0.8;
 }
 
-function sparse({ candidates, size }: Inventory, ranked: readonly Candidate[], local: boolean): Passage[] {
+function sparse({ candidates, size }: Inventory, ranked: readonly Ranked[], local: boolean): Passage[] {
 	const count = candidates.length;
 	if (count < 2) return [];
 	// Measure both the number of stops for the reader and the amount of paint.
 	const ceiling = count <= 5 ? 1 : count <= 11 ? 2 : count >= 24 && size >= 900 ? 5 : 3;
 	const cap = local ? Math.min(2, ceiling) : ceiling;
 	const budget = count <= 3 ? Math.min(80, Math.floor(size * 0.4)) : Math.min(360, Math.floor(size * 0.3));
-	const picked: Candidate[] = [];
+	const picked: Ranked[] = [];
 	let covered = 0;
 	for (const next of ranked) {
 		if (picked.length >= cap) break;
@@ -132,7 +123,10 @@ function sparse({ candidates, size }: Inventory, ranked: readonly Candidate[], l
 
 function localSelection(prose: Inventory) {
 	// Stable sorting keeps lead position as a tie-break, not a reason to paint.
-	const ranked = prose.candidates.filter((candidate) => candidate.strong).sort((a, b) => b.score - a.score);
+	const ranked = prose.candidates
+		.map(rank)
+		.filter((candidate) => candidate.strong)
+		.sort((a, b) => b.score - a.score);
 	return sparse(prose, ranked, true);
 }
 
@@ -154,7 +148,7 @@ function index(candidates: readonly Candidate[], keyOf: (value: string) => strin
 export function selected(blocks: readonly Block[], quotes: readonly string[] | undefined): Passage[] {
 	const prose = inventory(blocks);
 	if (!quotes?.length) return localSelection(prose);
-	const exact = index(prose.candidates, normalize);
+	const exact = index(prose.candidates, (value) => value);
 	let legacy: ReturnType<typeof index> | undefined;
 	const matched: Candidate[] = [];
 	for (const quote of quotes) {
@@ -165,5 +159,23 @@ export function selected(blocks: readonly Block[], quotes: readonly string[] | u
 		}
 		if (candidate && !matched.includes(candidate)) matched.push(candidate);
 	}
-	return matched.length ? sparse(prose, matched, false) : localSelection(prose);
+	return matched.length ? sparse(prose, matched.map(rank), false) : localSelection(prose);
+}
+
+// A mapped helper selection needs policy checks only for the proposed sentences.
+function rank(candidate: Candidate): Ranked {
+	const { value, size: count, boldSize } = candidate;
+	const chinese = (value.match(han)?.length ?? 0) >= count / 3;
+	const eligible =
+		/\p{L}/u.test(value) &&
+		count <= (chinese ? 125 : 260) &&
+		!/[:：]$/u.test(value) &&
+		!weak.some((pattern) => pattern.test(value));
+	const warning = eligible && caution.test(value);
+	const recommended = eligible && advice.test(value);
+	const result = eligible && outcome.test(value);
+	const prominent = count >= (chinese ? 8 : 20) && boldSize / count >= 0.8;
+	const strong = eligible && (warning || recommended || result || prominent);
+	const score = (warning ? 10 : 0) + (recommended || result ? 6 : 0) + (boldSize ? 2 : 0);
+	return { ...candidate, eligible, strong, warning, score };
 }

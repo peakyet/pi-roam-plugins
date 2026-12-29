@@ -57,13 +57,21 @@ function LensFoot(props: AnswerFootProps) {
 		// historical one. Observe its parent and look the current body up on redraw.
 		const row = article.closest("[data-row-key]");
 		let dispose: (() => void) | undefined;
+		let root: Element | null = null;
 		const redraw = () => {
 			dispose?.();
-			const root = article.querySelector("[data-transcript-markdown]");
+			root = article.querySelector("[data-transcript-markdown]");
 			dispose = root ? paint(root, quotes) : undefined;
 		};
 		redraw();
-		const changes = new MutationObserver(redraw);
+		const changes = new MutationObserver((records) => {
+			// Footer controls and timestamps change independently of the Markdown.
+			if (
+				records.some(({ target }) => root?.contains(target)) ||
+				root !== article.querySelector("[data-transcript-markdown]")
+			)
+				redraw();
+		});
 		changes.observe(article, { childList: true, subtree: true, characterData: true });
 		// Offscreen transcript rows use content-visibility:auto. Refresh the paint
 		// when a row comes back, even when React kept the same text elements.
@@ -76,7 +84,7 @@ function LensFoot(props: AnswerFootProps) {
 			row?.removeEventListener("contentvisibilityautostatechange", visible);
 			dispose?.();
 		};
-	}, [answer, quotes]);
+	}, [answer.markdown, quotes]);
 	return (
 		<>
 			<BuiltIn {...props} timeNode={timeNode} />

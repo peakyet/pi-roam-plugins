@@ -197,3 +197,20 @@ it("does not paint streaming text or fill a five-sentence status reply with mark
 	page.render(<Status key="final" final />);
 	await waitFor(() => assert.deepEqual(words(), [takeaway]));
 });
+
+it("keeps ranges for footer updates but repaints edited Markdown", async () => {
+	const page = await componentPage({ as: "owner" });
+	const render = () => page.render(<Row id="busy" lead={first} />);
+	render();
+	await waitFor(() => assert.deepEqual(words(), [first]));
+	const range = () => CSS.highlights.get("peakyet-reading-lens")?.values().next().value;
+	const original = range();
+	render();
+	const footer = page.screen.getByText("Footer busy");
+	footer.append(" updated");
+	await waitFor(() => assert.equal(footer.textContent, "Footer busy updated"));
+	assert.equal(range(), original);
+	const text = document.querySelector('[data-row-key="busy"] p')!.firstChild as Text;
+	text.data = text.data.replace(first, second);
+	await waitFor(() => assert.deepEqual(words(), [second]));
+});
