@@ -15,7 +15,7 @@ import { assess, instructions, turnInstructions } from "./analysis.ts";
 import { type Insight, Insights } from "./contract.ts";
 import { Definitions } from "./definitions.ts";
 import { HighlightStore, serveHighlights } from "./highlight-store.ts";
-import { finalText, fitCurrent, payload, previous, question, separateTurns } from "./history.ts";
+import { finalText, fitCurrent, packingFor, payload, previous, question } from "./history.ts";
 import { completionBudget, request, resolveModel, sourceLabel } from "./inference.ts";
 import { extension } from "./plugin.ts";
 import { PROJECT_HISTORY, projectAnswer, projectCompletion } from "./project-turn.ts";
@@ -146,12 +146,12 @@ export default defineFacet((host) => {
 							}
 							const current = { q: q ?? "", a: final.lines };
 							const { maxTokens } = completionBudget(resolved.model);
-							const separate = separateTurns(history, resolved.model.api, first);
+							const packing = packingFor(history, resolved.model.api, first);
 							const budget = whole
 								? fitCurrent(
 										current,
 										resolved.model.contextWindow,
-										separate ? turnInstructions : instructions,
+										packing === "messages" ? turnInstructions : instructions,
 										maxTokens,
 									)
 								: undefined;
@@ -160,7 +160,7 @@ export default defineFacet((host) => {
 								return;
 							}
 							stage = "reading Q&A history";
-							const prior = await previous(api, end.first, history, ctx, budget, separate);
+							const prior = await previous(api, end.first, history, ctx, budget, packing);
 							signal.throwIfAborted();
 							if (completion) {
 								if (!stillProject()) {
@@ -180,7 +180,7 @@ export default defineFacet((host) => {
 								failure = "settings changed";
 								return;
 							}
-							const input = payload(history, prior, current, separate);
+							const input = payload(history, prior, current, packing);
 							stage = "requesting model";
 							const { response, name } = await request(resolved, input, signal);
 							stage = "processing response";

@@ -5,10 +5,16 @@ import { cleanText, labeled, sentences } from "./analysis.ts";
 import { person } from "./personal.ts";
 import { ALL, type Config } from "./settings.ts";
 
-// Recent Responses models can reuse an implicit cache breakpoint at an earlier
-// user message ending, not inside one continually rewritten message.
-export function separateTurns(history: Config["history"], api: string, first: EntryRecord | undefined) {
-	return history === ALL && api === "openai-responses" && first !== undefined && inputAuthor(first)?.kind === "person";
+export type Packing = "jsonl" | "messages" | "blocks";
+export type Payload = string | string[] | { blocks: { type: "text"; text: string }[] };
+
+// Select by the actual adapter, not model/provider names. Only personal Whole
+// turns append complete pairs. Schedule and project triggers keep their framing.
+export function packingFor(history: Config["history"], api: string, first: EntryRecord | undefined): Packing {
+	if (history !== ALL || inputAuthor(first)?.kind !== "person") return "jsonl";
+	if (api === "openai-responses") return "messages";
+	if (api === "anthropic-messages") return "blocks";
+	return "jsonl";
 }
 
 export type Pair = { q: string; a: string[] };
@@ -50,7 +56,7 @@ export async function previous(
 	limit: number,
 	ctx: Context,
 	budget = { remaining: Infinity, trimmed: false },
-	separate = false,
+	packing: Packing = "jsonl",
 ): Promise<Pair[]> {
 	const pairs: Pair[] = [];
 	const whole = limit === ALL;
@@ -79,8 +85,8 @@ export async function previous(
 				if (q !== undefined && pending?.length) {
 					const pair = { q, a: pending };
 					if (whole) {
-						// Reserve framing for each extra user message instead of one JSONL newline.
-						budget.remaining -= size(serialize(pair)) + (separate ? 16 : 1);
+						// Reserve framing for each extra message or block instead of one JSONL newline.
+						budget.remaining -= size(serialize(pair)) + (packing === "jsonl" ? 1 : 16);
 						if (budget.remaining < 0) {
 							budget.trimmed = true;
 							return pairs.reverse();
@@ -132,11 +138,18 @@ function serialize({ q, a }: { q?: string; a: string[] }) {
 /** Serialize the same pair the same way on successive turns. No clock, changing
  * counters, selection metadata or per-turn prefixes. Short pairs replay verbatim. */
 export function payload(history: Config["history"], prior: Pair[], current: Pair): string;
-export function payload(history: Config["history"], prior: Pair[], current: Pair, separate: boolean): string | string[];
-export function payload(history: Config["history"], prior: Pair[], current: Pair, separate = false) {
+export function payload(history: Config["history"], prior: Pair[], current: Pair, packing: Packing): Payload;
+export function payload(history: Config["history"], prior: Pair[], current: Pair, packing: Packing = "jsonl"): Payload {
 	if (history === ALL) {
 		const records = [...prior, current].map(serialize);
-		return separate ? records : records.join("\n");
+		if (packing === "messages") return records;
+		if (packing === "blocks") {
+			// Claude combines adjacent user turns. Keep one turn, with a stable
+			// block per record for lookback from Pi's existing last-block marker.
+			// Attach separators to the new block so earlier text never changes.
+			return { blocks: records.map((line, i) => ({ type: "text", text: i ? `\n${line}` : line })) };
+		}
+		return records.join("\n");
 	}
 	const records =
 		history > 0

@@ -11,6 +11,7 @@ import type { InterfaceHeld } from "@earendil-works/pi-roam/v1/worker/harness";
 import type { ModelProviderRequests } from "@earendil-works/pi-roam/v1/worker/providers";
 import { instructions, turnInstructions } from "./analysis.ts";
 import type { Definitions } from "./definitions.ts";
+import type { Payload } from "./history.ts";
 
 type CallUsage = Pick<Usage, "input" | "cacheRead" | "cacheWrite"> & {
 	cost?: Pick<Usage["cost"], "total" | "totalFromProvider">;
@@ -95,19 +96,16 @@ export function completionBudget(model: Model<Api>) {
 }
 export async function request(
 	{ models, model }: { models: Models; model: Model<Api> },
-	content: string | string[],
+	content: Payload,
 	signal: AbortSignal,
 ) {
 	const { effort, maxTokens } = completionBudget(model);
+	const turns = Array.isArray(content) ? content : [typeof content === "string" ? content : content.blocks];
 	const response = await models.completeSimple(
 		model,
 		{
 			systemPrompt: Array.isArray(content) ? turnInstructions : instructions,
-			messages: (Array.isArray(content) ? content : [content]).map((text) => ({
-				role: "user",
-				content: text,
-				timestamp: Date.now(),
-			})),
+			messages: turns.map((turn) => ({ role: "user", content: turn, timestamp: Date.now() })),
 		},
 		{
 			...(effort === "off" ? {} : { reasoning: effort }),

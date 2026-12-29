@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { assess, sentences } from "peakyet-next-prompts/analysis";
+import { assess, labeled, sentences } from "peakyet-next-prompts/analysis";
 import { type Block, choose, selected } from "../rank.ts";
 import { savedQuotes } from "../saved-quotes.ts";
 
@@ -218,4 +218,28 @@ it("suppresses overlapping/near-copy proposals but preserves a separate caveat",
 	const prose = blocks(first, copied, warning, ...Array.from({ length: 15 }, () => sized("Background", 90)));
 	assert.deepEqual(marks(prose, [first, copied, first, warning]), [first, warning]);
 	assert.deepEqual(marks(prose), [first, warning]);
+});
+
+it("uses the last Whole record's original IDs for both shared model highlights and offline replay", (t) => {
+	const fetch = t.mock.method(globalThis, "fetch", () => assert.fail("Reading Lens must not rerun inference"));
+	const takeaway = "The helper model is configured separately from the chat model.";
+	const prose = blocks(
+		`Background ${"detail ".repeat(100)}ends here.`,
+		"The implementation is still in progress.",
+		takeaway,
+		"The next check covers the user interface.",
+		"I will send an update when it finishes.",
+	);
+	const markdown = prose.map((b) => b.text).join("\n\n");
+	const lines = sentences(markdown, true);
+	// The long context-only line stays in the current record, regardless of prior Q&A framing.
+	assert.equal(labeled(lines[0]!, 0)[0], null);
+	assert.deepEqual(labeled(lines[2]!, 2), [2, takeaway]);
+	const hit = assess('{"highlights":[2],"suggestions":[]}', lines, "stop");
+	assert.equal(hit.phase, "ready");
+	const indices = hit.highlights.map((q) => lines.indexOf(q));
+	assert.deepEqual(indices, [2]);
+	assert.deepEqual(marks(prose, hit.highlights), [takeaway]);
+	assert.deepEqual(marks(prose, savedQuotes(markdown, { whole: true, indices })), [takeaway]);
+	assert.equal(fetch.mock.callCount(), 0);
 });

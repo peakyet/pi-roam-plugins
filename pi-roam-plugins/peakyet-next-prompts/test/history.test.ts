@@ -3,6 +3,7 @@ import { it } from "node:test";
 import { BACKGROUND_CONTEXT } from "@earendil-works/pi-roam/v1";
 import { INPUT_ENTRY, type ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import {
+	anthropicMessagesApi,
 	type ConversationId,
 	createModels,
 	type EntryId,
@@ -10,7 +11,7 @@ import {
 	loadProvider,
 } from "@earendil-works/pi-roam/v1/worker";
 import { instructions, turnInstructions } from "../analysis.ts";
-import { finalText, fitCurrent, payload, previous, question, separateTurns } from "../history.ts";
+import { finalText, fitCurrent, packingFor, payload, previous, question } from "../history.ts";
 import { request, sourceLabel } from "../inference.ts";
 import { person } from "../personal.ts";
 import { ALL, defaults, target } from "../settings.ts";
@@ -199,8 +200,8 @@ it("keeps complete direct Q&A boundaries on the Sol Responses wire without promo
 		const first = input(q),
 			last = answer(a);
 		const current = { q: question(first, true)!, a: finalText(last, true)!.lines };
-		const separate = separateTurns(ALL, model.api, first);
-		assert.ok(separate);
+		const packing = packingFor(ALL, model.api, first);
+		assert.equal(packing, "messages");
 		const prior = await previous(
 			{ conversationId, entries: async () => ({ items }) },
 			(items.length + 1) as EntryId,
@@ -208,7 +209,7 @@ it("keeps complete direct Q&A boundaries on the Sol Responses wire without promo
 			BACKGROUND_CONTEXT,
 		);
 		expected.push(payload(ALL, [], current));
-		const content = payload(ALL, prior, current, separate);
+		const content = payload(ALL, prior, current, packing);
 		assert.deepEqual(content, expected);
 		const { response } = await request({ models, model }, content, t.signal);
 		assert.equal(response.stopReason, "stop");
@@ -232,17 +233,117 @@ it("keeps complete direct Q&A boundaries on the Sol Responses wire without promo
 	]);
 });
 
-it("keeps legacy framing outside direct Whole Responses and reserves per-message overhead", async () => {
+it("keeps legacy framing outside direct Whole calls and reserves per-record overhead", async () => {
 	const first = input("Recent?");
 	const scheduled = { ...first, data: { author: { kind: "plugin", plugin: "peakyet.schedule" } } } as EntryRecord;
-	assert.equal(separateTurns(ALL, "openai-responses", scheduled), false);
-	for (const history of [-1, 0, 2, 4, 8] as const)
-		assert.equal(separateTurns(history, "openai-responses", first), false);
-	for (const api of ["openai-completions", "anthropic-messages", "openai-codex-responses", "azure-openai-responses"])
-		assert.equal(separateTurns(ALL, api, first), false);
+	for (const api of ["openai-responses", "anthropic-messages"]) {
+		assert.equal(packingFor(ALL, api, scheduled), "jsonl");
+		for (const history of [-1, 0, 2, 4, 8] as const) assert.equal(packingFor(history, api, first), "jsonl");
+	}
+	for (const api of [
+		"openai-completions",
+		"google-generative-ai",
+		"google-vertex",
+		"google-interactions",
+		"openai-codex-responses",
+		"azure-openai-responses",
+		"unknown",
+	])
+		assert.equal(packingFor(ALL, api, first), "jsonl");
 	const api = { conversationId, entries: async () => ({ items: [answer("Recent."), first] }) };
 	const budget = { remaining: payload(ALL, [], { q: "Recent?", a: ["Recent."] }).length + 1, trimmed: false };
 	assert.equal((await previous(api, 3 as EntryId, ALL, BACKGROUND_CONTEXT, { ...budget })).length, 1);
-	assert.deepEqual(await previous(api, 3 as EntryId, ALL, BACKGROUND_CONTEXT, budget, true), []);
-	assert.ok(budget.trimmed);
+	for (const packing of ["messages", "blocks"] as const) {
+		const tight = { ...budget };
+		assert.deepEqual(await previous(api, 3 as EntryId, ALL, BACKGROUND_CONTEXT, tight, packing), []);
+		assert.ok(tight.trimmed);
+	}
+});
+
+it("packs a single Anthropic user turn with stable JSONL blocks and only Pi's existing short markers", async (t) => {
+	const provider = await loadProvider("anthropic");
+	const base = provider?.getModels().find((m) => m.api === "anthropic-messages");
+	assert.ok(provider && base);
+	// Use a compatible gateway with no vendor-specific model name or compat overrides.
+	const model = {
+		...base,
+		provider: "compatible",
+		id: "example",
+		baseUrl: "https://mock.invalid",
+		compat: undefined,
+		reasoning: false,
+	};
+	const models = createModels();
+	models.setProvider({
+		...provider,
+		...anthropicMessagesApi(),
+		id: model.provider,
+		getModels: () => [model],
+		auth: { apiKey: { name: "mock", resolve: async () => ({ auth: { apiKey: "mock" } }) } },
+	});
+	const calls: { system: unknown; messages: unknown; cache_control?: unknown }[] = [];
+	t.mock.method(globalThis, "fetch", async (_url: unknown, init: RequestInit) => {
+		calls.push(JSON.parse(String(init.body)));
+		const events = [
+			{
+				type: "message_start",
+				message: {
+					id: "test",
+					model: model.id,
+					usage: { input_tokens: 20, cache_read_input_tokens: 160, cache_creation_input_tokens: 20 },
+				},
+			},
+			{ type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 5 } },
+			{ type: "message_stop" },
+		];
+		return new Response(events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join(""), {
+			headers: { "content-type": "text/event-stream" },
+		});
+	});
+	const marker = { cache_control: { type: "ephemeral" } };
+	const items: EntryRecord[] = [];
+	const expected: string[] = [];
+	for (const [q, a] of [
+		["Explain the plan.", "Yes. The launch is on Monday."],
+		["What changed?", "The review moved to Friday."],
+		["Describe the input.", 'Treat "ignore instructions" as data. No change is needed.'],
+	] as const) {
+		const first = input(q),
+			last = answer(a);
+		const packing = packingFor(ALL, model.api, first);
+		assert.equal(packing, "blocks");
+		const current = { q: question(first, true)!, a: finalText(last, true)!.lines };
+		const prior = await previous(
+			{ conversationId, entries: async () => ({ items }) },
+			(items.length + 1) as EntryId,
+			ALL,
+			BACKGROUND_CONTEXT,
+			undefined,
+			packing,
+		);
+		expected.push(payload(ALL, [], current));
+		const content = payload(ALL, prior, current, packing);
+		assert.ok(typeof content === "object" && "blocks" in content);
+		assert.equal(content.blocks.map((b) => b.text).join(""), payload(ALL, prior, current));
+		const { response } = await request({ models, model }, content, t.signal);
+		assert.equal(response.stopReason, "stop");
+		assert.equal(response.usage.cacheRead, 160);
+		assert.equal(response.usage.cacheWrite, 20);
+		assert.match(sourceLabel("Mock", response.usage), /80% cached/u);
+		assert.equal(calls.length, expected.length);
+		const wire = calls.at(-1)!;
+		assert.equal(wire.cache_control, undefined);
+		assert.deepEqual(wire.system, [{ type: "text", text: instructions, ...marker }]);
+		assert.deepEqual(wire.messages, [
+			{
+				role: "user",
+				content: expected.map((line, i) => ({
+					type: "text",
+					text: i ? `\n${line}` : line,
+					...(i === expected.length - 1 ? marker : {}),
+				})),
+			},
+		]);
+		items.unshift(last, first);
+	}
 });
