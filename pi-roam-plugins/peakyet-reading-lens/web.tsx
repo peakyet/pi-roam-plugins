@@ -2,10 +2,10 @@ import { defineFacet, type SessionId } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { Components, componentOf, useHeld } from "@earendil-works/pi-roam/v1/web";
 import { AnswerFoot, type AnswerFootProps } from "@earendil-works/pi-roam/v1/web/transcript";
-import { sentences } from "peakyet-next-prompts/analysis";
 import { Insights, SavedHighlights } from "peakyet-next-prompts/contract";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { selected } from "./rank.ts";
+import { type Span, selected } from "./rank.ts";
+import { savedQuotes } from "./saved-quotes.ts";
 import "./lens.module.css";
 
 const stored = ["positions"] as const;
@@ -45,9 +45,7 @@ function LensFoot(props: AnswerFootProps) {
 	const positions = archive.kind === "ready" ? archive.held.data.positions : undefined;
 	const quotes = useMemo(() => {
 		if (hit) return hit.highlights;
-		if (!positions) return;
-		const lines = sentences(answer.markdown, positions.whole);
-		return positions.indices.flatMap((i) => (lines[i] ? [lines[i]] : []));
+		if (positions) return savedQuotes(answer.markdown, positions);
 	}, [hit, positions, answer.markdown]);
 	const label = hit?.phase === "pending" ? "Conversation helper: analyzing…" : hit?.source;
 	const timeNode = label && props.timeNode ? <span title={label}>{props.timeNode}</span> : props.timeNode;
@@ -90,14 +88,15 @@ function LensFoot(props: AnswerFootProps) {
 type Run = { node: Text; offset: number };
 function readBlock(element: Element) {
 	const runs: Run[] = [],
-		emphasis: number[] = [];
+		emphasis: Span[] = [];
 	let text = "";
 	function walk(parent: Element) {
 		for (const node of parent.childNodes) {
 			if (node instanceof Text) {
 				if (!node.length) continue;
 				runs.push({ node, offset: text.length });
-				if (node.parentElement?.closest("strong,b")) emphasis.push(text.length);
+				if (node.parentElement?.closest("strong,b"))
+					emphasis.push({ start: text.length, end: text.length + node.length });
 				text += node.data;
 			} else if (node instanceof Element) {
 				if (node.matches('svg,[hidden],[aria-hidden="true"]')) continue;
@@ -115,7 +114,7 @@ function paint(root: Element, quotes: readonly string[] | undefined) {
 	const blocks = [];
 	let size = 0;
 	for (const el of root.querySelectorAll("p,li")) {
-		if (el.closest("pre,blockquote,table,details:not([open]),[hidden]")) continue;
+		if (el.closest('pre,blockquote,table,details:not([open]),[hidden],[aria-hidden="true"]')) continue;
 		const block = readBlock(el);
 		size += block.text.length;
 		if (size > 60000 || blocks.length >= 300) break;

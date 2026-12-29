@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+Keep live, saved and local highlights sparse. Limit short replies to one meaningful mark, cap visible text coverage and leave generic progress unmarked.
+
 ## [0.4.2]
 
 Render all highlights selected by the helper, including up to five distinct takeaways on longer answers.

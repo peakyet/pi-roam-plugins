@@ -6,6 +6,9 @@ import { AnswerFoot } from "@earendil-works/pi-roam/v1/web/transcript";
 import { waitFor } from "@testing-library/dom";
 import { useState } from "react";
 
+const example =
+	"Built **the editor** for [offline use](https://example.org) with `source_id`. The palette can be opened from the toolbar or kept in a side panel, and all commands have keyboard shortcuts.";
+
 function Example() {
 	const [open, setOpen] = useState(true);
 	return (
@@ -16,18 +19,10 @@ function Example() {
 			{open && (
 				<article data-transcript-answer="final">
 					<div data-transcript-markdown="">
-						<Markdown
-							text={
-								"Built **the editor** for offline use. It supports several formats and responds to touch.\n\n```\nWarning: Not available.\n```"
-							}
-						/>
+						<Markdown text={`${example}\n\n\`\`\`\nWarning: Not available.\n\`\`\``} />
 					</div>
 					<AnswerFoot
-						answer={{
-							key: "one",
-							markdown:
-								"Built **the editor** for offline use. It supports several formats and responds to touch.",
-						}}
+						answer={{ key: "one", markdown: example }}
 						arrived={false}
 						time={null}
 						timeNode={null}
@@ -47,7 +42,8 @@ it("paints across Markdown nodes, preserves the footer, and unregisters on unmou
 	await page.screen.findByText("Original footer");
 	const name = "peakyet-reading-lens";
 	await waitFor(() => assert.equal(CSS.highlights.get(name)?.size, 1));
-	assert.equal(words()[0], "Built the editor for offline use.");
+	assert.equal(words()[0], "Built the editor for offline use with source_id.");
+	assert.equal(page.screen.getByRole("link", { name: "offline use" }).getAttribute("href"), "https://example.org");
 	const el = page.screen.getByText("the editor");
 	assert.notEqual(getComputedStyle(el, `::highlight(${name})`).backgroundColor, "rgba(0, 0, 0, 0)");
 	await page.user.click(page.screen.getByText("Close"));
@@ -57,7 +53,7 @@ it("paints across Markdown nodes, preserves the footer, and unregisters on unmou
 const first = "Built a canvas for offline use.";
 const second = "Fixed the export dialog.";
 function Row({ id, lead }: { id: string; lead: string }) {
-	const text = `${lead} It also works with keyboard shortcuts.`;
+	const text = `${lead} The toolbar is available above the canvas and can be navigated with keyboard shortcuts.`;
 	return (
 		<div data-row-key={id}>
 			<article data-transcript-answer="final">
@@ -168,4 +164,36 @@ When you reopen a conversation, Reading Lens reads the saved positions, locates 
 		</article>,
 	);
 	await waitFor(() => assert.deepEqual(words(), [takeaway]), { timeout: 1500 });
+});
+
+it("does not paint streaming text or fill a five-sentence status reply with marks", async () => {
+	const page = await componentPage({ as: "owner" });
+	const takeaway = "The helper model is configured separately from the chat model.";
+	const text = `I checked the current progress. The implementation is still in progress. Those are separate model settings.
+
+**${takeaway}** I will send an update when the checks finish.`;
+	function Status({ final }: { final: boolean }) {
+		return (
+			<article data-transcript-answer={final ? "final" : "streaming"}>
+				<div data-transcript-markdown="">
+					<Markdown text={text} />
+				</div>
+				<AnswerFoot
+					answer={{ key: "status", markdown: text }}
+					arrived={false}
+					time={null}
+					timeNode={null}
+					quote={null}
+					quoteButton={null}
+					copy={null}
+					BuiltIn={() => <span>Status footer</span>}
+				/>
+			</article>
+		);
+	}
+	page.render(<Status key="streaming" final={false} />);
+	await page.screen.findByText("Status footer");
+	assert.deepEqual(words(), []);
+	page.render(<Status key="final" final />);
+	await waitFor(() => assert.deepEqual(words(), [takeaway]));
 });
