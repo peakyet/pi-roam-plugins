@@ -23,6 +23,8 @@ export function stage() {
 			"worker.ts",
 			"web.tsx",
 			"board.tsx",
+			"session.tsx",
+			"task-row.tsx",
 			"create.tsx",
 			"schedule.module.css",
 			"README.md",

@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+The session clock opens a native Schedule tab. The sidebar opens a non-modal manager in the same Pi window. Both use stacked task blocks and inline forms.
+
 ## [0.8.0]
 
 The machine owner's unshared session agents can manage schedules across sessions using Pi's current access rules. Removed the old cross-session switch; the clock's local-only fallback remains.

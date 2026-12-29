@@ -1,12 +1,14 @@
+import { Button, TextArea } from "@earendil-works/elanor-react";
 import { type Context, PI_WORKSPACE, type SessionId, sessionOf, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { THINKING_LEVELS, type ThinkingLevel } from "@earendil-works/pi-roam/v1/harness";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { type useAction, useHost, useRolePlaces, useWorkspace } from "@earendil-works/pi-roam/v1/web";
 import { firstOffered, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { useNearestDefaults, useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { type Draft, Schedule, type Task } from "./own.ts";
 import styles from "./schedule.module.css";
+import { cadence } from "./task-row.tsx";
 
 const effortLabels: Record<ThinkingLevel, string> = {
 	off: "Off",
@@ -22,7 +24,7 @@ export function WorkspacePicker({ value, change }: { value: WorkspaceId; change:
 	const places = useRolePlaces(PI_WORKSPACE, MAKES);
 	const rows = places.kind === "ready" ? places.rows : [];
 	return (
-		<label>
+		<label className={styles.field}>
 			Workspace
 			<select value={value} onChange={(e) => change(e.target.value as WorkspaceId)}>
 				{!rows.some((row) => row.workspace === value) && (
@@ -89,7 +91,7 @@ export function useStart(workspace: WorkspaceId) {
 	const loading = nearest.kind === "loading" || offered.kind === "loading" || place.kind === "loading";
 	const fields = (
 		<>
-			<label>
+			<label className={styles.field}>
 				Session model
 				<select
 					value={selected?.id ?? ""}
@@ -108,7 +110,7 @@ export function useStart(workspace: WorkspaceId) {
 					))}
 				</select>
 			</label>
-			<label>
+			<label className={styles.field}>
 				Inference effort
 				<select
 					value={thinking}
@@ -182,6 +184,7 @@ export function TaskForm({
 	cancel?: () => void;
 }) {
 	const host = useHost();
+	const promptId = useId();
 	const [prompt, setPrompt] = useState("");
 	const [time, setTime] = useState(initialTime);
 	const [repeat, setRepeat] = useState<Draft["repeat"]>("once");
@@ -224,9 +227,10 @@ export function TaskForm({
 					</>
 				)}
 				{made && !session && <SavedModel session={made} />}
-				<label>
+				<label className={styles.field} htmlFor={promptId}>
 					Prompt
-					<textarea
+					<TextArea
+						id={promptId}
 						required
 						maxLength={8000}
 						rows={4}
@@ -235,37 +239,40 @@ export function TaskForm({
 						onChange={(e) => setPrompt(e.target.value)}
 					/>
 				</label>
-				<section>
-					<label>
+				<div className={styles.fieldPair}>
+					<label className={styles.field}>
 						First run
 						<input type="datetime-local" required value={time} onChange={(e) => setTime(e.target.value)} />
 					</label>
-					<label>
+					<label className={styles.field}>
 						Repeat
 						<select value={repeat} onChange={(e) => setRepeat(e.target.value as Draft["repeat"])}>
-							<option value="once">Once</option>
-							<option value="hourly">Every hour</option>
-							<option value="daily">Every 24 hours</option>
-							<option value="weekly">Every 7 days</option>
+							{Object.entries(cadence).map(([key, label]) => (
+								<option key={key} value={key}>
+									{label}
+								</option>
+							))}
 						</select>
 					</label>
-				</section>
+				</div>
 				<small>
 					{Intl.DateTimeFormat().resolvedOptions().timeZone} ·{" "}
 					{at > Date.now() ? "Missed runs catch up once." : "Choose a future time."}
 				</small>
-				<button
-					className={styles.primary}
-					type="submit"
-					disabled={(!target && !start?.ready) || !prompt.trim() || !(at > Date.now())}
-				>
-					Schedule prompt
-				</button>
-				{cancel && (
-					<button type="button" onClick={cancel}>
-						Cancel
-					</button>
-				)}
+				<div className={styles.actions}>
+					<Button
+						hierarchy="primary"
+						type="submit"
+						disabled={(!target && !start?.ready) || !prompt.trim() || !(at > Date.now())}
+					>
+						Schedule prompt
+					</Button>
+					{cancel && (
+						<Button hierarchy="tertiary" type="button" onClick={cancel}>
+							Cancel
+						</Button>
+					)}
+				</div>
 			</fieldset>
 		</form>
 	);

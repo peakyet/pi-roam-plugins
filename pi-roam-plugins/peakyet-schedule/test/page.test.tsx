@@ -3,57 +3,45 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { sessionOf, type WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { Project } from "@earendil-works/pi-roam/v1/coding";
+import { CodingApp, Project } from "@earendil-works/pi-roam/v1/coding";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
-import { useRegistry } from "@earendil-works/pi-roam/v1/web";
-import { StartComposer } from "@earendil-works/pi-roam/v1/web/coding";
-import { ComposerParts } from "@earendil-works/pi-roam/v1/web/transcript";
-import { fireEvent, waitFor } from "@testing-library/dom";
-import { BoardButton } from "../board.tsx";
-import { schedulePlugin } from "../plugin.ts";
-import { provider } from "./provider.node.ts";
-
-function Harness({ workspace }: { workspace: WorkspaceId }) {
-	const parts = [...(useRegistry(ComposerParts)?.values() ?? [])].map((p) => p.value);
-	const found = parts.find((p) => p.part === schedulePlugin.id("open"));
-	if (found?.slot !== "controls") return null;
-	return <found.component where={{ workspace, session: sessionOf(workspace) }} insert={() => {}} focus={() => {}} />;
-}
-it("owner manages a scheduled prompt and can grant or revoke agent access", async () => {
-	const page = await componentPage({ as: "owner" });
-	const session = await page.things.makeWorkspace({
-		kind: SessionWorkspace.name,
-		workspace: page.pi,
-		name: "Scheduled",
-		input: {},
-		by: { kind: "manual" },
-	});
-	page.render(<Harness workspace={session} />);
-	const click = async (name: string) => page.user.click(await page.screen.findByRole("button", { name }));
-	await click("Schedule tasks");
-	await page.user.type(await page.screen.findByRole("textbox", { name: "Prompt" }), "Test prompt");
-	await click("Schedule prompt");
-	await click("Pause");
-	await page.screen.findByRole("button", { name: "Resume" });
-	const access = (await page.screen.findByRole("checkbox", { name: "Agent access" })) as HTMLInputElement;
-	assert.equal(access.checked, false);
-	await page.user.click(access);
-	await waitFor(() => assert.equal(access.checked, true));
-	await click("Close");
-	await click("Schedule tasks");
-	await waitFor(() => {
-		assert.equal(access.disabled, false);
-		assert.equal(access.checked, true);
-	});
-	await page.user.click(access);
-	await waitFor(() => assert.equal(access.checked, false));
-});
-
-import { useAction, useHeld } from "@earendil-works/pi-roam/v1/web";
+import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
+import { navigate, useAction, useHeld, useRegistry } from "@earendil-works/pi-roam/v1/web";
+import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
+import { fireEvent, waitFor, within } from "@testing-library/dom";
 import { useState } from "react";
 import { Manager, Schedule } from "../own.ts";
+import { provider } from "./provider.node.ts";
 import { deleteScheduleFixtures, seedScheduleHistory } from "./schedule-fixture.node.ts";
+
+function NativePage() {
+	const Frame = useRegistry(PageRoot);
+	return Frame ? <Frame /> : null;
+}
+
+const phone = { width: 390, height: 844, phone: true };
+const desktop = { width: 1280, height: 900, phone: false };
+const codingAt = (pi: WorkspaceId, place?: WorkspaceId) => `/w/${pi}${place ? `/${place}` : ""}?app=${CodingApp}`;
+const atSession = () =>
+	componentPage({
+		as: "owner",
+		address: async ({ pi }, things) => {
+			const session = await things.makeWorkspace({
+				kind: SessionWorkspace.name,
+				workspace: pi,
+				name: "My session",
+				input: {},
+				by: { kind: "manual" },
+			});
+			return codingAt(pi, session);
+		},
+	});
+const atStart = () => componentPage({ as: "owner", address: ({ pi }) => codingAt(pi) });
+const click = async (page: ComponentPage, name: string | RegExp) =>
+	page.user.click(await page.screen.findByRole("button", { name }));
+const fillPrompt = async (page: ComponentPage, value: string) =>
+	page.user.type(await page.screen.findByRole("textbox", { name: "Prompt" }), value);
+const noDialog = () => assert.equal(document.querySelector("dialog[open], [role=dialog][aria-modal=true]"), null);
 
 function Probe({ workspace }: { workspace: WorkspaceId }) {
 	const hold = useHeld(Schedule, { session: sessionOf(workspace) }, []);
@@ -111,83 +99,127 @@ async function chooseModel(page: Awaited<ReturnType<typeof componentPage>>) {
 	fireEvent.change(effort, { target: { value: "high" } });
 	assert.equal(effort.value, "high");
 }
-it("offers scheduling before the first message and saves into a new session", async () => {
-	const page = await componentPage({ as: "owner" });
+it("opens one native session pane, returns to Chat and restores the Schedule deep link", async () => {
+	const page = await atSession();
+	page.render(<NativePage />);
+	await page.loaded();
+	await click(page, "Schedule tasks");
+	const view = await page.screen.findByRole("region", { name: "Schedule" });
+	await page.screen.findByRole("tab", { name: "Schedule" });
+	assert.match(location.pathname, /\/~side\/peakyet\.schedule\.schedule$/);
+	const deepLink = location.pathname + location.search;
+	noDialog();
+	await page.user.click(await page.screen.findByRole("tab", { name: "Chat" }));
+	await waitFor(() => assert.doesNotMatch(location.pathname, /~side/));
+	await click(page, "Schedule tasks");
+	await waitFor(() => assert.equal(location.pathname + location.search, deepLink));
+	assert.equal(page.screen.getAllByRole("tab", { name: "Schedule" }).length, 1);
+	assert.equal(page.screen.getByRole("region", { name: "Schedule" }), view);
+
+	await page.setViewport(phone);
+	await click(page, "New task");
+	await fillPrompt(page, "Unsubmitted draft");
+	const chat = await page.screen.findByRole("tab", { name: "Chat" });
+	chat.focus();
+	await page.user.keyboard("{Enter}");
+	await waitFor(() => assert.equal(page.screen.queryByRole("region", { name: "Schedule" }), null));
+	navigate(deepLink);
+	await waitFor(() =>
+		assert.equal(page.screen.getByRole("tab", { name: "Schedule" }).getAttribute("aria-selected"), "true"),
+	);
+	assert.equal(page.screen.getAllByRole("tab", { name: "Schedule" }).length, 1);
+	const prompt = (await page.screen.findByRole("textbox", { name: "Prompt" })) as HTMLTextAreaElement;
+	assert.equal(prompt.value, "Unsubmitted draft");
+	await click(page, "Cancel");
+	await page.screen.findByText("No tasks in this session yet.");
+	noDialog();
+});
+
+it("creates, pauses and resumes a session task and sets its agent access", async () => {
+	const page = await atSession();
+	page.render(<NativePage />);
+	await page.loaded();
+	await click(page, "Schedule tasks");
+	await click(page, "New task");
+	const heading = await page.screen.findByRole("heading", { name: "New task in this session" });
+	assert.equal(document.activeElement, heading);
+	await fillPrompt(page, "Test prompt");
+	await click(page, "Schedule prompt");
+	await page.screen.findByText("Test prompt");
+	await click(page, "Pause");
+	await click(page, "Resume");
+	const access = (await page.screen.findByRole("checkbox", { name: "Agent access" })) as HTMLInputElement;
+	assert.equal(access.checked, false);
+	await page.user.click(access);
+	await waitFor(() => assert.equal(access.checked, true));
+	await click(page, "Refresh");
+	await waitFor(() => assert.equal(access.disabled, false));
+	assert.equal(access.checked, true);
+	await page.user.click(access);
+	await waitFor(() => assert.equal(access.checked, false));
+	await click(page, "Delete");
+	await click(page, "Confirm delete");
+	await page.screen.findByText("No tasks in this session yet.");
+});
+
+it("opens the full manager from the rail, keeps edits inline and returns to Chat", async () => {
+	const page = await atSession();
+	page.render(<NativePage />);
+	await page.loaded();
+	await click(page, "Schedule tasks");
+	await click(page, "New task");
+	await fillPrompt(page, "Test board");
+	await click(page, "Schedule prompt");
+	await page.screen.findByText("Test board");
+	await click(page, "All schedules");
+	assert.match(location.pathname, /\/~side\/peakyet\.schedule\.schedule\/all$/);
+	await page.screen.findByRole("searchbox", { name: "Search prompts" });
+	await page.screen.findByRole("button", { name: "My session" });
+	assert.equal(page.screen.getAllByRole("tab", { name: "Schedule" }).length, 1);
+	await click(page, "Schedules");
+	await page.screen.findByRole("button", { name: "Back to Chat" });
+	assert.equal(page.screen.queryByRole("tab", { name: "Chat" }), null);
+	assert.match(location.search, /app=peakyet\.schedule\.manager/);
+	await click(page, "Pause");
+	await click(page, "Paused · 1");
+	await click(page, "Edit");
+	const editor = await page.screen.findByRole("region", { name: "Edit task" });
+	await page.user.type(within(editor).getByRole("textbox", { name: "Prompt" }), " updated");
+	await click(page, "Save changes");
+	await page.screen.findByText(/updated/);
+	noDialog();
+	await click(page, "Resume");
+	await click(page, "Upcoming · 1");
+	await click(page, "Delete");
+	await click(page, "Confirm delete");
+	await page.screen.findByText("No schedules yet.");
+	await click(page, "Back to Chat");
+	await page.screen.findByRole("tab", { name: "Chat" });
+	await waitFor(() => assert.match(location.search, /app=pi\.coding\.app/));
+});
+
+it("opens the start clock into new-task setup and saves into a new session", async () => {
+	const page = await atStart();
 	await provider(page.pi, page.person);
-	page.render(<StartComposer place={page.pi} />);
-	const click = async (name: string) => page.user.click(await page.screen.findByRole("button", { name }));
-	await click("Schedule tasks");
+	page.render(<NativePage />);
+	await page.loaded();
+	await click(page, "Schedule tasks");
+	await page.screen.findByRole("heading", { name: "New task in a new session" });
 	await chooseModel(page);
-	await page.user.type(await page.screen.findByRole("textbox", { name: "Prompt" }), "Later");
-	await click("Schedule prompt");
+	await fillPrompt(page, "Later");
+	await click(page, "Schedule prompt");
 	await page.screen.findByRole("button", { name: "Open scheduled session" });
 	await page.screen.findByText("Session model: faux-thinking");
 	await page.screen.findByText("Inference effort: High");
-	await click("Pause");
+	await click(page, "Pause");
 	await page.screen.findByRole("button", { name: "Resume" });
+	await click(page, "Back to Coding");
+	await page.screen.findByRole("button", { name: "Schedule tasks" });
+	noDialog();
 });
 
-import { CodingRailSections, type RailModel, RailView } from "@earendil-works/pi-roam/v1/web/coding";
-
-function Rail({ root }: { root: WorkspaceId }) {
-	const parts = useRegistry(CodingRailSections);
-	const sections = parts?.filter((p) => p.slot === "header") ?? [];
-	const model = {
-		root,
-		sections,
-		source: { useFacts: () => ({ kind: "ready", value: { makes: [SessionWorkspace.name] } }) },
-		offersAny: () => true,
-	} as unknown as RailModel;
-	return (
-		<div style={{ width: 240 }}>
-			<RailView model={model} />
-		</div>
-	);
-}
-it("manages an existing task from the rail without an open session", async () => {
-	const page = await componentPage({ as: "owner" });
-	const session = await page.things.makeWorkspace({
-		kind: SessionWorkspace.name,
-		workspace: page.pi,
-		name: "My session",
-		input: {},
-		by: { kind: "manual" },
-	});
-	page.render(<Harness workspace={session} />);
-	const click = async (name: string) => page.user.click(await page.screen.findByRole("button", { name }));
-	await click("Schedule tasks");
-	await page.user.type(await page.screen.findByRole("textbox", { name: "Prompt" }), "Test board");
-	await click("Schedule prompt");
-	await page.screen.findByText("Test board");
-	await click("Close");
-	page.render(<Rail root={page.pi} />);
-	await click("Schedules");
-	await page.screen.findByText("My session ↗");
-	await click("Pause");
-	await click("Paused · 1");
-	await click("Edit");
-	await page.user.type(await page.screen.findByRole("textbox", { name: "Prompt" }), " updated");
-	await click("Save changes");
-	await page.screen.findByText(/updated/);
-	await click("Resume");
-	await click("Upcoming · 1");
-	await click("Delete");
-	await click("Confirm delete");
-	await page.screen.findByText(/No schedules yet/);
-});
-it("opens the board from the start clock and returns to the scheduling form", async () => {
-	const page = await componentPage({ as: "owner" });
-	page.render(<StartComposer place={page.pi} />);
-	const click = async (name: string) => page.user.click(await page.screen.findByRole("button", { name }));
-	await click("Schedule tasks");
-	await click("Schedule manager");
-	const field = await page.screen.findByRole("searchbox", { name: "Search prompts" });
-	await page.user.type(field, "sample");
-	await page.user.keyboard("{Escape}");
-	await page.screen.findByRole("button", { name: "Schedule prompt" });
-});
-it("creates a scheduled task from the manager with the selected model", async () => {
-	const page = await componentPage({ as: "owner" });
+it("creates from the manager with the selected workspace and model, then opens the session", async () => {
+	const page = await atStart();
 	const project = await page.things.makeWorkspace({
 		kind: Project.name,
 		workspace: page.pi,
@@ -195,74 +227,58 @@ it("creates a scheduled task from the manager with the selected model", async ()
 		input: { folder: "/tmp" },
 		by: { kind: "manual" },
 	});
-	// This provider is unavailable outside the chosen project. Pi validates the model at session creation.
 	await provider(project, page.person);
-	page.render(<Rail root={page.pi} />);
-	const click = async (name: string) => page.user.click(await page.screen.findByRole("button", { name }));
-	await click("Schedules");
-	await click("New task");
+	page.render(<NativePage />);
+	await page.loaded();
+	await click(page, "Schedules");
+	await click(page, "New task");
 	const place = await page.screen.findByRole("combobox", { name: "Workspace" });
 	await page.screen.findByRole("option", { name: "Board project" });
 	fireEvent.change(place, { target: { value: project } });
 	await chooseModel(page);
-	await page.user.type(await page.screen.findByRole("textbox", { name: "Prompt" }), "From board");
-	await click("Schedule prompt");
+	await fillPrompt(page, "From board");
+	await click(page, "Schedule prompt");
 	await page.screen.findByText("Session model: faux-thinking");
 	await page.screen.findByText("Inference effort: High");
 	await page.screen.findByText("From board");
-	await click("Pause");
-	await page.screen.findByRole("button", { name: "Resume" });
+	await click(page, "Open scheduled session");
+	await page.screen.findByRole("tab", { name: "Chat" });
+	await waitFor(() => assert.match(location.pathname, new RegExp(`/${project}/`)));
 });
 
-it("aligns Schedules with Search in the Coding header", async () => {
-	const page = await componentPage({ as: "owner" });
-	page.render(<Rail root={page.pi} />);
-	const schedules = await page.screen.findByRole("button", { name: "Schedules" });
-	const search = await page.screen.findByText("Search");
-	const button = search.closest("button");
-	assert.ok(button);
-	assert.ok(schedules.closest("[data-coding-rail-actions]"));
-	assert.equal(button.nextElementSibling, schedules);
-	const a = button.getBoundingClientRect(),
-		b = schedules.getBoundingClientRect();
-	assert.ok(a.height > 0);
-	assert.equal(b.height, a.height);
-	assert.equal(b.top, a.bottom);
-	assert.equal(
-		schedules.querySelector("svg")?.getBoundingClientRect().left,
-		button.querySelector("svg")?.getBoundingClientRect().left,
-	);
-	assert.equal(page.screen.getByText("Schedules").getBoundingClientRect().left, search.getBoundingClientRect().left);
-	assert.equal(getComputedStyle(schedules).color, getComputedStyle(button).color);
-});
-it("keeps the manager within the viewport on desktop and phone", async () => {
-	const page = await componentPage({ as: "owner" });
-	page.render(<Rail root={page.pi} />);
-	await page.user.click(await page.screen.findByRole("button", { name: "Schedules" }));
-	await page.screen.findByRole("searchbox", { name: "Search prompts" });
-	const modal = await page.screen.findByRole("dialog", { name: "Schedule manager" });
-	for (const viewport of [
-		{ width: 1280, height: 900, phone: false },
-		{ width: 390, height: 844, phone: true },
-	]) {
+it("keeps the manager and inline form within desktop and narrow phone widths", async () => {
+	const page = await atStart();
+	await provider(page.pi, page.person);
+	page.render(<NativePage />);
+	await page.loaded();
+	await click(page, "Schedules");
+	const view = await page.screen.findByRole("region", { name: "Schedule" });
+	await click(page, "New task");
+	await page.screen.findByRole("textbox", { name: "Prompt" });
+	for (const viewport of [desktop, phone, { ...phone, width: 320 }]) {
 		await page.setViewport(viewport);
-		const rect = modal.getBoundingClientRect();
-		assert.ok(rect.left >= 0 && rect.right <= viewport.width);
-		assert.ok(rect.top >= 0 && rect.bottom <= viewport.height);
-		assert.ok(modal.scrollWidth <= modal.clientWidth + 1);
-		await page.screen.findByRole("button", { name: "New task" });
+		await waitFor(() => {
+			const rect = view.getBoundingClientRect();
+			assert.ok(rect.left >= 0 && rect.right <= viewport.width);
+			assert.ok(rect.top >= 0 && rect.bottom <= viewport.height + 1);
+			assert.ok(view.scrollWidth <= view.clientWidth + 1);
+		});
+		await page.screen.findByRole("button", { name: "Clear completed" });
+		noDialog();
 	}
 });
+
 it("limits inference effort to the selected model capabilities", async () => {
-	const page = await componentPage({ as: "owner" });
+	const page = await atStart();
 	await provider(page.pi, page.person);
-	page.render(<StartComposer place={page.pi} />);
-	await page.user.click(await page.screen.findByRole("button", { name: "Schedule tasks" }));
+	page.render(<NativePage />);
+	await page.loaded();
+	await click(page, "Schedule tasks");
 	await chooseModel(page);
 	const model = (await page.screen.findByRole("combobox", { name: "Session model" })) as HTMLSelectElement;
 	const effort = (await page.screen.findByRole("combobox", { name: "Inference effort" })) as HTMLSelectElement;
 	const reasoning = model.value;
-	const plain = Array.from(model.options).find((o) => o.textContent?.includes("faux-1"));
+	const plain = Array.from(model.options).find((option) => option.textContent?.includes("faux-1"));
 	assert.ok(plain);
 	fireEvent.change(model, { target: { value: plain.value } });
 	assert.equal(effort.disabled, true);
@@ -272,43 +288,9 @@ it("limits inference effort to the selected model capabilities", async () => {
 	assert.equal(effort.disabled, false);
 	assert.equal(effort.value, "high");
 });
-it("keeps New task geometry and typography fixed on hover", async () => {
-	const page = await componentPage({ as: "owner" });
-	page.render(<Rail root={page.pi} />);
-	await page.user.click(await page.screen.findByRole("button", { name: "Schedules" }));
-	const button = await page.screen.findByRole("button", { name: "New task" });
-	const snapshot = () => {
-		const box = button.getBoundingClientRect(),
-			css = getComputedStyle(button);
-		return {
-			x: box.x,
-			y: box.y,
-			width: box.width,
-			height: box.height,
-			padding: css.padding,
-			border: css.borderWidth,
-			radius: css.borderRadius,
-			weight: css.fontWeight,
-			size: css.fontSize,
-		};
-	};
-	for (const viewport of [
-		{ width: 1280, height: 900, phone: false },
-		{ width: 390, height: 844, phone: true },
-	]) {
-		await page.setViewport(viewport);
-		// Disable entrance animation so only the hover state is compared.
-		const modal = await page.screen.findByRole("dialog", { name: "Schedule manager" });
-		modal.style.animation = "none";
-		await page.user.hover(await page.screen.findByRole("button", { name: "Close" }));
-		const before = snapshot();
-		await page.user.hover(button);
-		assert.deepEqual(snapshot(), before);
-	}
-});
 
-it("clears completed history in one click, even with a filter, and handles errors", async () => {
-	const page = await componentPage({ as: "owner" });
+it("clears completed history even when filtered, and shows operation errors", async () => {
+	const page = await atStart();
 	const session = sessionOf(
 		await page.things.makeWorkspace({
 			kind: SessionWorkspace.name,
@@ -320,20 +302,20 @@ it("clears completed history in one click, even with a filter, and handles error
 	);
 	await seedScheduleHistory(page.person, session);
 	try {
-		page.render(<BoardButton workspace={page.pi} />);
-		await page.user.click(await page.screen.findByRole("button", { name: "Schedule manager" }));
+		page.render(<NativePage />);
+		await page.loaded();
+		await click(page, "Schedules");
 		const clear = (await page.screen.findByRole("button", { name: "Clear completed" })) as HTMLButtonElement;
 		await page.screen.findByText("Completed fixture");
 		assert.equal(page.screen.queryByRole("checkbox", { name: "Cross-session agent access" }), null);
 		assert.equal(clear.disabled, false);
-
 		page.calls.refuse(Manager, "clearCompleted", new Error("Could not clear fixture."));
 		await page.user.click(clear);
 		assert.match((await page.screen.findByRole("alert")).textContent ?? "", /Could not clear fixture/);
 		assert.ok(page.screen.getByText("Completed fixture"));
 		assert.equal(clear.disabled, false);
 
-		await page.user.click(await page.screen.findByRole("button", { name: /^Upcoming/ }));
+		await click(page, "Upcoming · 1");
 		await page.screen.findByText("Upcoming fixture");
 		assert.equal(page.screen.queryByText("Completed fixture"), null);
 		const held = page.calls.hold(Manager, "clearCompleted");
@@ -347,9 +329,34 @@ it("clears completed history in one click, even with a filter, and handles error
 		}
 		await page.screen.findByRole("button", { name: "Completed · 0" });
 		assert.equal(clear.disabled, true);
-		assert.ok(page.screen.getByRole("button", { name: "Clear history fixture ↗" }));
+		assert.ok(page.screen.getByRole("button", { name: "Clear history fixture" }));
 		assert.ok(page.screen.getByText("Upcoming fixture"));
 	} finally {
 		await deleteScheduleFixtures(session);
 	}
+});
+
+it("opens the manager from the phone's Coding drawer and returns without leaving a modal", async () => {
+	const page = await componentPage({ as: "owner", viewport: phone, address: ({ pi }) => codingAt(pi) });
+	page.render(<NativePage />);
+	await page.loaded();
+	await click(page, "Projects and sessions");
+	await click(page, "Schedules");
+	await page.screen.findByRole("searchbox", { name: "Search prompts" });
+	noDialog();
+	history.back();
+	await page.screen.findByRole("button", { name: "Schedule tasks" });
+	assert.equal(page.screen.queryByRole("searchbox", { name: "Search prompts" }), null);
+	noDialog();
+});
+
+it("keeps schedules unavailable to non-owners at a direct manager address", async () => {
+	const page = await componentPage({
+		as: "editor",
+		address: ({ pi, team }) => `/w/${pi}/${team}?app=peakyet.schedule.manager`,
+	});
+	page.render(<NativePage />);
+	await page.screen.findByText("Schedule is available to Pi owners only.");
+	assert.equal(page.screen.queryByRole("searchbox", { name: "Search prompts" }), null);
+	assert.equal(page.screen.queryByRole("button", { name: "New task" }), null);
 });
