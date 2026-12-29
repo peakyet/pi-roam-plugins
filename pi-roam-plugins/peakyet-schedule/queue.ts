@@ -15,7 +15,9 @@ export class Queue {
 		this.db = new DatabaseSync(path);
 		this.db.exec(`CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,person TEXT,session TEXT,prompt TEXT,at INTEGER,repeat TEXT,status TEXT,last INTEGER,result TEXT) STRICT;
  CREATE INDEX IF NOT EXISTS due ON jobs(status,at);
+ CREATE INDEX IF NOT EXISTS by_owner_session ON jobs(person,session);
  CREATE TABLE IF NOT EXISTS agent_access(session TEXT PRIMARY KEY, person TEXT NOT NULL) STRICT;
+ CREATE TABLE IF NOT EXISTS cross_session_access(singleton INTEGER PRIMARY KEY CHECK(singleton=1), person TEXT NOT NULL) STRICT;
  UPDATE jobs SET status='failed',result='Interrupted; check the transcript before rescheduling.' WHERE status='sending'`);
 	}
 	agentOwner(session: SessionId) {
@@ -27,6 +29,21 @@ export class Queue {
 	}
 	revokeAgentAccess({ session, person }: Scope) {
 		this.db.prepare("DELETE FROM agent_access WHERE session=? AND person=?").run(session, person);
+	}
+	crossSessionOwner() {
+		const row = this.db.prepare("SELECT person FROM cross_session_access WHERE singleton=1").get();
+		return row?.person as PersonId | undefined;
+	}
+	setCrossSessionOwner(person: PersonId, enabled: boolean) {
+		if (enabled) this.db.prepare("INSERT OR REPLACE INTO cross_session_access VALUES (1, ?)").run(person);
+		else this.db.prepare("DELETE FROM cross_session_access WHERE singleton=1 AND person=?").run(person);
+	}
+	scheduledSessions(person: PersonId) {
+		return (
+			this.db.prepare("SELECT DISTINCT session FROM jobs WHERE person=? ORDER BY session").all(person) as {
+				session: SessionId;
+			}[]
+		).map(({ session }) => session);
 	}
 	board(person: PersonId) {
 		return this.db

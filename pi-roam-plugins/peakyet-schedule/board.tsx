@@ -76,6 +76,7 @@ function Board({ workspace, close, navigate }: { workspace: WorkspaceId; close: 
 	const hold = useHeld(Manager, {}, []);
 	const api = hold.kind === "ready" ? hold.held.plain : undefined;
 	const [cards, setCards] = useState<readonly Card[]>();
+	const [crossSessionAccess, setCrossSessionAccess] = useState<boolean>();
 	const [search, setSearch] = useState("");
 	const [filter, setFilter] = useState("All");
 	const [creating, setCreating] = useState(false);
@@ -93,8 +94,14 @@ function Board({ workspace, close, navigate }: { workspace: WorkspaceId; close: 
 		async function load() {
 			if (!api) return;
 			const seq = ++epoch.current;
-			const r = await overlap((ctx) => api.list({}, ctx));
-			if (!stopped && seq === epoch.current && r.kind === "done") setCards(r.value);
+			const r = await overlap(async (ctx) => {
+				const [cards, { enabled }] = await Promise.all([api.list({}, ctx), api.crossSessionAccess({}, ctx)]);
+				return { cards, enabled };
+			});
+			if (!stopped && seq === epoch.current && r.kind === "done") {
+				setCards(r.value.cards);
+				setCrossSessionAccess(r.value.enabled);
+			}
 		}
 		void load();
 		const timer = setInterval(() => {
@@ -105,6 +112,12 @@ function Board({ workspace, close, navigate }: { workspace: WorkspaceId; close: 
 			clearInterval(timer);
 		};
 	}, [api, overlap, pending, refresh]);
+	async function toggleCrossSessionAccess(enabled: boolean) {
+		if (!api) return;
+		++epoch.current;
+		const result = await run((ctx) => api.setCrossSessionAccess({ enabled }, ctx));
+		if (result.kind === "done") setCrossSessionAccess(result.value.enabled);
+	}
 	async function save(op: Operation) {
 		if (!api) return;
 		const { session, ...before } = op.card;
@@ -225,6 +238,21 @@ function Board({ workspace, close, navigate }: { workspace: WorkspaceId; close: 
 					</section>
 				</header>
 				<div className={styles.content}>
+					{!creating && !editing && (
+						<p className={styles.notice}>
+							<label className={styles.agentAccess}>
+								<input
+									type="checkbox"
+									checked={crossSessionAccess ?? false}
+									disabled={pending || crossSessionAccess === undefined}
+									onChange={(event) => void toggleCrossSessionAccess(event.currentTarget.checked)}
+								/>
+								Cross-session agent access
+							</label>
+							Allows agents in every session on this Pi, including shared sessions, to read and change your
+							schedules in sessions you can send to.
+						</p>
+					)}
 					{problem && (
 						<p className={styles.notice} role="alert">
 							{problem}

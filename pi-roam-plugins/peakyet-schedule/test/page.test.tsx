@@ -10,6 +10,7 @@ import { useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { StartComposer } from "@earendil-works/pi-roam/v1/web/coding";
 import { ComposerParts } from "@earendil-works/pi-roam/v1/web/transcript";
 import { fireEvent, waitFor } from "@testing-library/dom";
+import { BoardButton } from "../board.tsx";
 import { schedulePlugin } from "../plugin.ts";
 import { provider } from "./provider.node.ts";
 
@@ -303,4 +304,19 @@ it("keeps New task geometry and typography fixed on hover", async () => {
 		await page.user.hover(button);
 		assert.deepEqual(snapshot(), before);
 	}
+});
+
+it("owner can enable and revoke cross-session access from the manager", async () => {
+	const page = await componentPage({ as: "owner" });
+	page.render(<BoardButton workspace={page.pi} />);
+	await page.user.click(await page.screen.findByRole("button", { name: "Schedule manager" }));
+	const checkbox = (await page.screen.findByRole("checkbox", {
+		name: "Cross-session agent access",
+	})) as HTMLInputElement;
+	await waitFor(() => assert.equal(checkbox.disabled, false));
+	assert.equal(checkbox.checked, false);
+	await page.user.click(checkbox);
+	await waitFor(() => assert.equal(checkbox.checked, true));
+	await page.user.click(checkbox);
+	await waitFor(() => assert.equal(checkbox.checked, false));
 });

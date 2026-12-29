@@ -26,6 +26,12 @@ return await tools.schedule__add({
 
 `at` must be a future Unix timestamp in milliseconds, and `repeat` is `once`, `hourly`, `daily`, or `weekly`. Subagents with a restricted tool allowlist need the `schedule` namespace.
 
+### Cross-session access
+
+To let agents in **any** session on this Pi manage your schedule, open **Schedules** and enable **Cross-session agent access**. It is off by default. This includes agents in shared sessions: enable it only if you trust all sessions on this Pi to see and change your prompts. Only one owner can delegate cross-session access at a time. Agents see that owner's tasks, and only in sessions the owner can still send to. Where available, this grant takes precedence over the local grant. Disabling it leaves local grants and existing tasks in place.
+
+Use `schedule__sessions({})` to discover session IDs with accessible tasks, then pass `target: sessionId` to `schedule__list`, `schedule__add`, `schedule__edit`, `schedule__pause`, `schedule__resume`, or `schedule__delete`. Omit `target` to operate on the current session.
+
 ## Delivery and storage
 
 The Pi server must run. After downtime, one overdue occurrence runs on restart, not the whole backlog. Resuming a paused repeating task skips missed occurrences; a past one-shot runs on resume. The plugin delivers a follow-up to the session's main agent, not a shell command. **Sent** means submitted, not successfully executed. Look in the conversation for results. Delivery failures stop the schedule; check the transcript before rescheduling. Deleting a task cannot retract a delivered prompt.

@@ -3,11 +3,10 @@ import { it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { owner, TEST_MODEL_PROVIDER, testHarness, testServer } from "@earendil-works/pi-roam/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
-import { AgentSchedule, Schedule } from "../own.ts";
-
+import { AgentSchedule, Manager, Schedule } from "../own.ts";
 import { stage } from "./stage.ts";
 
-it("lets the delegated agents manage the owner's tasks, only in their own session and until revoked", async (t) => {
+it("lets the delegated agents manage the owner's tasks, locally or across sessions, only while delegated", async (t) => {
 	const { cwd, close } = stage();
 	const server = await testServer({ plugins: [cwd, TEST_MODEL_PROVIDER] }, context).catch((error: unknown) => {
 		close();
@@ -92,4 +91,27 @@ it("lets the delegated agents manage the owner's tasks, only in their own sessio
 		context,
 		{ principal },
 	);
+	const target = JSON.stringify(other.session);
+	const crossList = `return await tools.schedule__list({ target: ${target} });`;
+	const setCrossAccess = (enabled: boolean) =>
+		server.host.root(async (ctx) => (await ctx.get(Manager, {})).setCrossSessionAccess({ enabled }, ctx), context, {
+			principal,
+		});
+	assert.match((await script(crossList)).text, /enable Cross-session agent access/);
+	assert.equal((await setCrossAccess(true)).enabled, true);
+	const cross = await script(`
+		const { sessions } = await tools.schedule__sessions({});
+		const target = ${target};
+		const { tasks: [before] } = await tools.schedule__list({ target });
+		const { tasks } = await tools.schedule__edit({ target, before, draft: { prompt: "Edited across sessions", at: ${at}, repeat: "daily" } });
+		return { found: sessions.includes(target), before: before.prompt, after: tasks[0].prompt };
+	`);
+	assert.equal(cross.isError, false, cross.text);
+	assert.deepEqual(JSON.parse(cross.text.slice(cross.text.indexOf("{"))), {
+		found: true,
+		before: "Other task",
+		after: "Edited across sessions",
+	});
+	assert.equal((await setCrossAccess(false)).enabled, false);
+	assert.match((await script(crossList)).text, /enable Cross-session agent access/);
 });

@@ -1,7 +1,15 @@
-import { contribute, defineFacet, obj, type SessionId, str } from "@earendil-works/pi-roam/v1";
+import { contribute, defineFacet, obj, type SessionId } from "@earendil-works/pi-roam/v1";
 import { chord, defineExtension, WorkerRuntime } from "@earendil-works/pi-roam/v1/worker";
 import { answered, defineTool, HarnessPlugins } from "@earendil-works/pi-roam/v1/worker/harness";
-import { AgentSchedule, Draft, Edit, SessionTasks } from "./own.ts";
+import {
+	AgentDraft,
+	AgentEdit,
+	AgentSchedule,
+	AgentTarget,
+	AgentTaskId,
+	ScheduledSessions,
+	SessionTasks,
+} from "./own.ts";
 import { schedulePlugin } from "./plugin.ts";
 
 export default defineFacet((host) => {
@@ -10,23 +18,39 @@ export default defineFacet((host) => {
 		self.contribute(HarnessPlugins, [
 			defineExtension({
 				name: schedulePlugin.id("agent"),
-				namespace: { name: "schedule", description: "List and manage this session's delegated scheduled prompts." },
+				namespace: {
+					name: "schedule",
+					description: "List and manage delegated scheduled prompts in this or other sessions.",
+				},
 				tools: tools(session),
 			}),
 		]);
 	});
 });
 
-const ACCESS = " Only for this session; an owner must enable Agent access in its Schedule dialog.";
+const ACCESS =
+	" Omit target for this session. A different target session requires Cross-session agent access in Schedule manager. Use schedule__sessions to discover targets with tasks.";
 const TIME =
 	" The first run (at) is a future Unix timestamp in milliseconds; repeat is once, hourly, daily, or weekly.";
 
 function tools(session: SessionId) {
 	return [
 		defineTool({
-			name: "schedule__list",
-			description: `Lists the delegated owner's scheduled prompts in this session, returning { tasks }.${ACCESS}`,
+			name: "schedule__sessions",
+			description:
+				"Lists session IDs with tasks in the cross-session owner's schedule, returning { sessions }. Requires Cross-session agent access.",
 			parameters: obj({}),
+			structuredOutputSchema: ScheduledSessions,
+			replay: "safe",
+			execute: async (args, _api, context) =>
+				answered(
+					await chord(async (ctx) => (await ctx.get(AgentSchedule, { session })).sessions(args, ctx), context),
+				),
+		}),
+		defineTool({
+			name: "schedule__list",
+			description: `Lists the delegated owner's scheduled prompts in the target session, returning { tasks }.${ACCESS}`,
+			parameters: AgentTarget,
 			structuredOutputSchema: SessionTasks,
 			replay: "safe",
 			execute: async (args, _api, context) =>
@@ -34,8 +58,8 @@ function tools(session: SessionId) {
 		}),
 		defineTool({
 			name: "schedule__add",
-			description: `Schedules a prompt for this session's main agent and returns { tasks }.${TIME}${ACCESS}`,
-			parameters: Draft,
+			description: `Schedules a prompt for the target session's main agent and returns { tasks }.${TIME}${ACCESS}`,
+			parameters: AgentDraft,
 			structuredOutputSchema: SessionTasks,
 			execute: async (args, _api, context) =>
 				answered(await chord(async (ctx) => (await ctx.get(AgentSchedule, { session })).add(args, ctx), context)),
@@ -43,7 +67,7 @@ function tools(session: SessionId) {
 		defineTool({
 			name: "schedule__edit",
 			description: `Replaces the prompt, time and repeat of an active or paused task. Pass its unchanged record (before) from schedule__list and the replacement (draft). Returns { tasks }.${TIME}${ACCESS}`,
-			parameters: Edit,
+			parameters: AgentEdit,
 			structuredOutputSchema: SessionTasks,
 			execute: async (args, _api, context) =>
 				answered(await chord(async (ctx) => (await ctx.get(AgentSchedule, { session })).edit(args, ctx), context)),
@@ -58,12 +82,12 @@ function changeTool(session: SessionId, action: "pause" | "resume" | "delete") {
 	return defineTool({
 		name: `schedule__${action}`,
 		description: `Use this to ${action} a scheduled task by id from schedule__list. Returns { tasks }.${ACCESS}`,
-		parameters: obj({ id: str({ min: 1, max: 64 }) }),
+		parameters: AgentTaskId,
 		structuredOutputSchema: SessionTasks,
-		execute: async ({ id }, _api, context) =>
+		execute: async (args, _api, context) =>
 			answered(
 				await chord(
-					async (ctx) => (await ctx.get(AgentSchedule, { session })).change({ id, action }, ctx),
+					async (ctx) => (await ctx.get(AgentSchedule, { session })).change({ ...args, action }, ctx),
 					context,
 				),
 			),

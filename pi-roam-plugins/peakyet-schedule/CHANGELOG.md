@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.7.0]
+
+Added opt-in cross-session schedule management and discovery for agents on the same Pi.
+
 ## [0.6.0]
 
 Added session-scoped agent tools to list, add, edit, pause, resume, and delete scheduled tasks. Owners can grant or revoke agent access from the session clock.

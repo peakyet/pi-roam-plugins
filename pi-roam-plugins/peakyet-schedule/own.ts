@@ -1,4 +1,16 @@
-import { arr, bool, int, method, obj, oneOf, Server, SessionId, type Static, str } from "@earendil-works/pi-roam/v1";
+import {
+	arr,
+	bool,
+	int,
+	method,
+	obj,
+	oneOf,
+	opt,
+	Server,
+	SessionId,
+	type Static,
+	str,
+} from "@earendil-works/pi-roam/v1";
 import { schedulePlugin } from "./plugin.ts";
 
 const fields = {
@@ -17,8 +29,17 @@ const details = {
 };
 export const Task = obj(details);
 export type Task = Static<typeof Task>;
-export const Change = obj({ id: str({ min: 1, max: 64 }), action: oneOf("pause", "resume", "delete") });
-export const Edit = obj({ before: Task, draft: Draft });
+const taskId = str({ min: 1, max: 64 });
+const action = oneOf("pause", "resume", "delete");
+const Change = obj({ id: taskId, action });
+const sessionTarget = { target: opt(SessionId) };
+export const AgentTarget = obj(sessionTarget);
+export const AgentDraft = obj({ ...sessionTarget, ...fields });
+export const AgentEdit = obj({ ...sessionTarget, before: Task, draft: Draft });
+export const AgentTaskId = obj({ ...sessionTarget, id: taskId });
+const AgentChange = obj({ ...sessionTarget, id: taskId, action });
+export const ScheduledSessions = obj({ sessions: arr(SessionId) });
+const Access = obj({ enabled: bool() });
 export const SessionTasks = obj({ tasks: arr(Task) });
 export const Schedule = schedulePlugin.remote("tasks", {
 	version: 1,
@@ -30,8 +51,8 @@ export const Schedule = schedulePlugin.remote("tasks", {
 		list: method(obj({}), arr(Task)),
 		add: method(Draft, arr(Task)),
 		change: method(Change, arr(Task)),
-		agentAccess: method(obj({}), obj({ enabled: bool() })),
-		setAgentAccess: method(obj({ enabled: bool() }), obj({ enabled: bool() })),
+		agentAccess: method(obj({}), Access),
+		setAgentAccess: method(Access, Access),
 	},
 });
 const Card = obj({ ...details, session: SessionId });
@@ -45,12 +66,14 @@ export const Manager = schedulePlugin.remote("manager", {
 	state: {},
 	methods: {
 		list: method(obj({}), arr(Card)),
+		crossSessionAccess: method(obj({}), Access),
+		setCrossSessionAccess: method(Access, Access),
 		change: method(obj({ ...target, action: oneOf("pause", "resume", "delete") }), arr(Card)),
 		edit: method(obj({ ...target, before: Task, draft: Draft }), arr(Card)),
 	},
 });
 
-// The server admits only the worker authenticated as this session. No owner or target can be supplied to a method.
+// The server authenticates the source worker independently from the requested target.
 export const AgentSchedule = schedulePlugin.remote("agent-tasks", {
 	version: 1,
 	params: { session: SessionId },
@@ -58,9 +81,10 @@ export const AgentSchedule = schedulePlugin.remote("agent-tasks", {
 	admission: obj({}),
 	state: {},
 	methods: {
-		list: method(obj({}), SessionTasks),
-		add: method(Draft, SessionTasks),
-		edit: method(Edit, SessionTasks),
-		change: method(Change, SessionTasks),
+		sessions: method(obj({}), ScheduledSessions),
+		list: method(AgentTarget, SessionTasks),
+		add: method(AgentDraft, SessionTasks),
+		edit: method(AgentEdit, SessionTasks),
+		change: method(AgentChange, SessionTasks),
 	},
 });
