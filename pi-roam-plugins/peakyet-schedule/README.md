@@ -10,6 +10,22 @@ The manager uses a two-pane layout with a status sidebar and a single task list.
 
 Edit a future prompt, time or repeat interval without deleting it. Saving an edit to a paused task keeps it paused. Resume, pause, or confirm deletion on the card. Completed means the one-time prompt was sent, not that the agent finished its work. For a failed delivery, check the transcript before creating a replacement.
 
+## Agent access
+
+In an existing session, an owner with permission to send can open the clock beside **Send** and enable **Agent access**. It is off by default. This lets agents in that session manage the enabling owner's tasks in that session only. The owner can see agent-created tasks in Schedule manager. Turning access off immediately blocks new agent calls; it does not cancel tasks already scheduled. Access also requires the enabling owner to retain permission to send.
+
+Agents can call `schedule__list`, `schedule__add`, `schedule__edit`, `schedule__pause`, `schedule__resume`, and `schedule__delete` in Code Mode. Each returns `{ tasks }`. Use the task `id` from `list` to pause, resume, or delete. To edit, pass `{ before, draft }`, where `before` is the unchanged task record and `draft` holds the replacement `prompt`, `at`, and `repeat`. An edit is refused if the task changed since it was read.
+
+```js
+return await tools.schedule__add({
+  prompt: "Review this week's notes and summarize open items.",
+  at: Date.parse("2027-03-01T09:00:00-05:00"),
+  repeat: "weekly",
+});
+```
+
+`at` must be a future Unix timestamp in milliseconds, and `repeat` is `once`, `hourly`, `daily`, or `weekly`. Subagents with a restricted tool allowlist need the `schedule` namespace.
+
 ## Delivery and storage
 
 The Pi server must run. After downtime, one overdue occurrence runs on restart, not the whole backlog. Resuming a paused repeating task skips missed occurrences; a past one-shot runs on resume. The plugin delivers a follow-up to the session's main agent, not a shell command. **Sent** means submitted, not successfully executed. Look in the conversation for results. Delivery failures stop the schedule; check the transcript before rescheduling. Deleting a task cannot retract a delivered prompt.

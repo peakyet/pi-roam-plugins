@@ -15,7 +15,18 @@ export class Queue {
 		this.db = new DatabaseSync(path);
 		this.db.exec(`CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,person TEXT,session TEXT,prompt TEXT,at INTEGER,repeat TEXT,status TEXT,last INTEGER,result TEXT) STRICT;
  CREATE INDEX IF NOT EXISTS due ON jobs(status,at);
+ CREATE TABLE IF NOT EXISTS agent_access(session TEXT PRIMARY KEY, person TEXT NOT NULL) STRICT;
  UPDATE jobs SET status='failed',result='Interrupted; check the transcript before rescheduling.' WHERE status='sending'`);
+	}
+	agentOwner(session: SessionId) {
+		const row = this.db.prepare("SELECT person FROM agent_access WHERE session=?").get(session);
+		return row?.person as PersonId | undefined;
+	}
+	grantAgentAccess({ session, person }: Scope) {
+		this.db.prepare("INSERT OR REPLACE INTO agent_access (session, person) VALUES (?, ?)").run(session, person);
+	}
+	revokeAgentAccess({ session, person }: Scope) {
+		this.db.prepare("DELETE FROM agent_access WHERE session=? AND person=?").run(session, person);
 	}
 	board(person: PersonId) {
 		return this.db

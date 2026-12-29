@@ -16,8 +16,10 @@ it("survives restart and claims once, even with concurrent ticks", async (t) => 
 		rmSync(dir, { recursive: true });
 	});
 	q.add(scope, draft, 0);
+	q.grantAgentAccess(scope);
 	q.db.close();
 	q = new Queue(file);
+	assert.equal(q.agentOwner(scope.session), scope.person);
 	let sent = 0;
 	const send = async () => {
 		sent++;

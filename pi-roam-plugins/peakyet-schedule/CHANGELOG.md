@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.6.0]
+
+Added session-scoped agent tools to list, add, edit, pause, resume, and delete scheduled tasks. Owners can grant or revoke agent access from the session clock.
+
 ## [0.5.1]
 
 Fixed hover padding and font-weight overrides that resized New task. Replaced bright blue primary buttons with theme-aware neutral colors and added a geometry regression test.

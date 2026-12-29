@@ -43,17 +43,32 @@ function Scheduler({ session, start }: { session?: SessionId; start?: ReturnType
 	const api = hold.kind === "ready" ? hold.held.plain : undefined;
 	const dialog = useRef<HTMLDialogElement>(null);
 	const [tasks, setTasks] = useState<readonly Task[]>([]);
+	const [agentAccess, setAgentAccess] = useState<boolean>();
 	const { run, pending, error } = useAction();
 	if (session && !api) return null;
 	async function update() {
 		if (!api) return;
-		const r = await run((ctx) => api.list({}, ctx));
-		if (r.kind === "done") setTasks(r.value);
+		setAgentAccess(undefined);
+		const r = await run(async (ctx) => {
+			const tasks = await api.list({}, ctx);
+			const { enabled } = await api.agentAccess({}, ctx);
+			return { tasks, enabled };
+		});
+		if (r.kind === "done") {
+			setTasks(r.value.tasks);
+			setAgentAccess(r.value.enabled);
+		}
 	}
 	async function change(id: string, action: "pause" | "resume" | "delete") {
 		if (!api) return;
 		const r = await run((ctx) => api.change({ id, action }, ctx));
 		if (r.kind === "done") setTasks(r.value);
+	}
+
+	async function toggleAgentAccess(enabled: boolean) {
+		if (!api) return;
+		const r = await run((ctx) => api.setAgentAccess({ enabled }, ctx));
+		if (r.kind === "done") setAgentAccess(r.value.enabled);
 	}
 
 	return (
@@ -96,6 +111,7 @@ function Scheduler({ session, start }: { session?: SessionId; start?: ReturnType
 						if (created) {
 							setCreated(undefined);
 							setTasks([]);
+							setAgentAccess(undefined);
 						}
 					}}
 				>
@@ -136,10 +152,28 @@ function Scheduler({ session, start }: { session?: SessionId; start?: ReturnType
 						run={run}
 						pending={pending}
 						saved={(id, tasks) => {
-							if (!session) setCreated(id);
+							if (!session) {
+								setCreated(id);
+								setAgentAccess(false);
+							}
 							setTasks(tasks);
 						}}
 					/>
+					{target && (
+						<p>
+							<label className={styles.agentAccess}>
+								<input
+									type="checkbox"
+									checked={agentAccess ?? false}
+									disabled={!api || pending || agentAccess === undefined}
+									onChange={(event) => void toggleAgentAccess(event.currentTarget.checked)}
+								/>{" "}
+								Agent access
+							</label>{" "}
+							Lets this session's agents read and manage your scheduled prompts here. Turning it off does not
+							cancel tasks.
+						</p>
+					)}
 					{error && <p role="alert">{error}</p>}
 					{target && (
 						<header>

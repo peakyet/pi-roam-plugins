@@ -64,6 +64,11 @@
 	background: transparent;
 	padding: 7px;
 }
+.panel .agentAccess {
+	display: flex;
+	align-items: center;
+	font-weight: 600;
+}
 .panel button {
 	cursor: pointer;
 	padding: 5px 10px;

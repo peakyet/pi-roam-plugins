@@ -9,7 +9,7 @@ import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { StartComposer } from "@earendil-works/pi-roam/v1/web/coding";
 import { ComposerParts } from "@earendil-works/pi-roam/v1/web/transcript";
-import { fireEvent } from "@testing-library/dom";
+import { fireEvent, waitFor } from "@testing-library/dom";
 import { schedulePlugin } from "../plugin.ts";
 import { provider } from "./provider.node.ts";
 
@@ -19,7 +19,7 @@ function Harness({ workspace }: { workspace: WorkspaceId }) {
 	if (found?.slot !== "controls") return null;
 	return <found.component where={{ workspace, session: sessionOf(workspace) }} insert={() => {}} focus={() => {}} />;
 }
-it("owner adds and pauses a scheduled prompt", async () => {
+it("owner manages a scheduled prompt and can grant or revoke agent access", async () => {
 	const page = await componentPage({ as: "owner" });
 	const session = await page.things.makeWorkspace({
 		kind: SessionWorkspace.name,
@@ -35,6 +35,18 @@ it("owner adds and pauses a scheduled prompt", async () => {
 	await click("Schedule prompt");
 	await click("Pause");
 	await page.screen.findByRole("button", { name: "Resume" });
+	const access = (await page.screen.findByRole("checkbox", { name: "Agent access" })) as HTMLInputElement;
+	assert.equal(access.checked, false);
+	await page.user.click(access);
+	await waitFor(() => assert.equal(access.checked, true));
+	await click("Close");
+	await click("Schedule tasks");
+	await waitFor(() => {
+		assert.equal(access.disabled, false);
+		assert.equal(access.checked, true);
+	});
+	await page.user.click(access);
+	await waitFor(() => assert.equal(access.checked, false));
 });
 
 import { useAction, useHeld } from "@earendil-works/pi-roam/v1/web";
