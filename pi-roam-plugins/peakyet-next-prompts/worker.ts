@@ -9,7 +9,7 @@ import {
 	WorkerBusy,
 	WorkerRuntime,
 } from "@earendil-works/pi-roam/v1/worker";
-import { SessionHarness, SessionSettings, thingHarness } from "@earendil-works/pi-roam/v1/worker/harness";
+import { HeldThings, SessionHarness, SessionSettings, thingHarness } from "@earendil-works/pi-roam/v1/worker/harness";
 import { ModelProviderCode } from "@earendil-works/pi-roam/v1/worker/providers";
 import { assess, instructions } from "./analysis.ts";
 import { type Insight, Insights } from "./contract.ts";
@@ -18,6 +18,8 @@ import { HighlightStore, serveHighlights } from "./highlight-store.ts";
 import { finalText, fitCurrent, payload, previous, question } from "./history.ts";
 import { completionBudget, request, resolveModel, sourceLabel } from "./inference.ts";
 import { extension } from "./plugin.ts";
+import { ProjectOptions } from "./project-options.ts";
+import { PROJECT_HISTORY, projectAnswer, projectCompletion } from "./project-turn.ts";
 import { ALL, modelKey, Options, target } from "./settings.ts";
 
 const Results = extension.registry<Insight[], Insight[]>("results", { version: 2 });
@@ -34,6 +36,7 @@ export default defineFacet((host) => {
 	);
 	contribute(host, extension.id("assistant"), (part) => {
 		const settings = part.registry(SessionSettings);
+		const holding = part.registry(HeldThings);
 		const harness = part.registry(SessionHarness);
 		const session = part.registry(WorkerRuntime).value.session;
 		const archive = part.get(HighlightStore, {});
@@ -51,6 +54,7 @@ export default defineFacet((host) => {
 		const catalog = part.get(Definitions, { workspace: session });
 		const adapters = part.registry(ModelProviderCode);
 		const options = part.get(Options, {});
+		const projectOptions = part.get(ProjectOptions, { session });
 		thingHarness(part, ModelProvider, (things) => ({
 			hooks: [
 				hook(GenerationTask, {
@@ -74,11 +78,10 @@ export default defineFacet((host) => {
 						// No paid default if settings are unavailable. The server supplies Flash/2 for a new install.
 						if (options.state.value.kind !== "live") return;
 						const config = options.config.value;
-						const whole = config.history === ALL;
 						const choice = target(config.model, state.conversations.get(conversation)?.model ?? state.model);
 						if (!choice) return;
 						const held = things.find((t) => t.thing === choice.provider && t.granted.has("use"));
-						const deadline = AbortSignal.timeout(whole ? 90000 : 20000);
+						const deadline = AbortSignal.timeout(config.history === ALL ? 90000 : 20000);
 						const signal = AbortSignal.any([
 							life.signal,
 							deadline,
@@ -90,10 +93,31 @@ export default defineFacet((host) => {
 						let stage = "reading input";
 						let failure = "";
 						try {
-							const q = question(await api.entry(end.first, ctx), whole);
-							if (q === undefined) return;
+							const first = await api.entry(end.first, ctx);
+							const q = question(first, config.history === ALL);
+							const stillProject = () => {
+								const now = settings.value;
+								return (
+									now?.known &&
+									!now.ended &&
+									projectOptions.state.value.kind === "live" &&
+									projectCompletion(
+										first,
+										api.conversationId,
+										session,
+										now,
+										holding.value,
+										projectOptions.enabledProject.value,
+									)
+								);
+							};
+							const completion = q === undefined;
+							const history = completion ? PROJECT_HISTORY : config.history;
+							const whole = history === ALL;
 							stage = "reading reply";
-							const final = finalText(await api.entry(end.answer, ctx), whole);
+							const final = completion
+								? await projectAnswer(api, end.first, end.answer, stillProject, ctx)
+								: finalText(await api.entry(end.answer, ctx), whole);
 							if (!final || signal.aborted) return;
 							row = {
 								conversation,
@@ -126,7 +150,7 @@ export default defineFacet((host) => {
 								failure = "model unavailable in this session";
 								return;
 							}
-							const current = { q, a: final.lines };
+							const current = { q: q ?? "", a: final.lines };
 							const { maxTokens } = completionBudget(resolved.model);
 							const budget = whole
 								? fitCurrent(current, resolved.model.contextWindow, instructions, maxTokens)
@@ -136,8 +160,18 @@ export default defineFacet((host) => {
 								return;
 							}
 							stage = "reading Q&A history";
-							const prior = await previous(api, end.first, config.history, ctx, budget);
+							const prior = await previous(api, end.first, history, ctx, budget);
 							signal.throwIfAborted();
+							if (completion) {
+								if (!stillProject()) {
+									failure = "project unavailable in this session";
+									return;
+								}
+								if (held.ref.state.value.kind !== "live" || !held.ref.granted.has("use")) {
+									failure = "provider unavailable in this session";
+									return;
+								}
+							}
 							if (
 								options.state.value.kind !== "live" ||
 								modelKey(options.config.value.model) !== modelKey(config.model) ||
@@ -146,7 +180,7 @@ export default defineFacet((host) => {
 								failure = "settings changed";
 								return;
 							}
-							const input = payload(config.history, prior, current);
+							const input = payload(history, prior, current);
 							stage = "requesting model";
 							const { response, name } = await request(resolved, input, signal);
 							stage = "processing response";

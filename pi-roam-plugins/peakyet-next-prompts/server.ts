@@ -5,19 +5,39 @@ import {
 	deny,
 	eq,
 	evolveTable,
+	forbidden,
 	json,
 	method,
 	obj,
 	oneOf,
+	queries,
 	query,
+	SessionId,
 	type Static,
 	str,
+	ThingId,
+	ThingsList,
 } from "@earendil-works/pi-roam/v1";
 import { account, person } from "./personal.ts";
 import { extension } from "./plugin.ts";
+import { PROJECT_KIND, ProjectOptions, projectChange, visibleProject } from "./project-options.ts";
 import { Change, Config, defaults, Options } from "./settings.ts";
 
-// The only persisted plugin data are the two controls. Workers get read access only.
+// Keep the existing model/history row and migration separate from strictly opt-in project settings.
+const projectRows = extension.table("project-opt-ins", {
+	version: 1,
+	columns: { session: SessionId, project: ThingId },
+	key: ["session"],
+});
+const projectSession = { session: SessionId };
+const ProjectStore = extension.local("project-store", {
+	version: 1,
+	params: {},
+	members: {
+		enabled: queries(ThingId, { at: obj(projectSession) }),
+		save: method(obj({ ...projectSession, ...projectChange })),
+	},
+});
 const legacy = obj({ model: oneOf("flash", "pro", "conversation", "local"), history: oneOf(-1, 0, 2, 4, 8) });
 export const original = extension.table("settings", {
 	version: 1,
@@ -81,6 +101,56 @@ export default defineFacet((host) => {
 				if (principal.kind === "person" && principal.person === person)
 					return constant(allow({ granted: ["edit"] }));
 				return constant(deny("Only the configured account may edit the conversation helper."));
+			},
+		},
+	);
+	host.serve(ProjectStore, (_params, self) => {
+		const table = self.table(projectRows);
+		return {
+			enabled: self.queries(
+				table,
+				{ reads: ["project"], map: (row) => row.project },
+				{
+					at: ({ session }) => query(projectRows).where((row) => eq(row.session, session)),
+				},
+			),
+			save: ({ session, project, enabled }, ctx) =>
+				self.tx(async (tx) => {
+					if (enabled) tx.put(table, { session, project });
+					else if ((await tx.get(table, { session }))?.project === project) tx.delete(table, { session });
+					return null;
+				}, ctx),
+		};
+	});
+	host.serve(
+		ProjectOptions,
+		({ session }, _principal, _admitted, self) => {
+			const store = self.get(ProjectStore, {});
+			const selection = self.liveQuery(store.enabled.at, { session }, { first: 1 });
+			return {
+				enabledProject: self.derive([selection], ([{ rows }]) => rows[0] ?? null),
+				setEnabled: async ({ project, enabled }, ctx) => {
+					if (enabled) {
+						// Read as the caller; a stale page or forged ID cannot enable a different project.
+						const things = await ctx.get(ThingsList, { workspace: session, kind: PROJECT_KIND, from: "here" });
+						const watch = await things.list.watch(ctx);
+						try {
+							if (watch.value.moreAfter || visibleProject(watch.value.rows)?.thing !== project)
+								throw forbidden("Only this session’s current project can be enabled.");
+						} finally {
+							await watch.stop();
+						}
+					}
+					return store.save({ session, project, enabled }, ctx);
+				},
+			};
+		},
+		{
+			admit: ({ session }, principal) => {
+				if (principal.kind === "worker" && principal.session === session) return constant(allow({ granted: [] }));
+				if (principal.kind === "person" && principal.person === person)
+					return constant(allow({ granted: ["edit"] }));
+				return constant(deny("Only the configured account may edit project helper settings."));
 			},
 		},
 	);

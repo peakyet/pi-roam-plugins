@@ -4,6 +4,8 @@
 
 Include Schedule turns in shared model analysis and Q&A history for Next Prompts and Reading Lens.
 
+Add a default-off, per-project switch in Conversation helper for main-chat answers to successful thread completions. Send the cleaned main answer only, not the thread's report or any Q&A history.
+
 ## [0.6.0]
 
 Let the helper select up to five highlights based on answer density. Keep the separate limit of two suggested prompts.

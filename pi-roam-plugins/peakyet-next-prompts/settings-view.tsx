@@ -1,11 +1,30 @@
-import { type FacetSelf, PI_WORKSPACE, Translations, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import {
+	type Context,
+	type FacetSelf,
+	PI_WORKSPACE,
+	type SessionId,
+	ThingsList,
+	Translations,
+	type WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
 import type { ProviderRows } from "@earendil-works/pi-roam/v1/providers";
-import { ErrorLine, RowHeading, RowList, SettingsIcon, useHeld, useWorkspace } from "@earendil-works/pi-roam/v1/web";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import {
+	ErrorLine,
+	RowHeading,
+	RowList,
+	SettingsIcon,
+	SwitchRow,
+	useAction,
+	useHeld,
+	useWorkspace,
+} from "@earendil-works/pi-roam/v1/web";
 import { PreferenceChoice, preferenceSection } from "@earendil-works/pi-roam/v1/web/preferences";
 import { useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { useState } from "react";
 import styles from "./chips.module.css";
 import { extension } from "./plugin.ts";
+import { PROJECT_KIND, ProjectOptions, visibleProject } from "./project-options.ts";
 import { ALL, type Config, modelKey, Options } from "./settings.ts";
 
 const messages = extension.messages({ en: { title: "Conversation helper" }, de: { title: "Unterhaltungsassistent" } });
@@ -64,10 +83,85 @@ export function Settings() {
 					await edit.update(patch, ctx);
 				}}
 			/>
+			<ProjectSettings />
 		</div>
 	);
 }
-type Change = (patch: Partial<Config>, ctx: import("@earendil-works/pi-roam/v1").Context) => Promise<void>;
+
+const projectsRead = ["list"] as const;
+const projectRead = ["enabledProject"] as const;
+function ProjectSettings() {
+	// A personal settings sheet can open over Home or several panes. Never guess which of two sessions to change.
+	const [session] = useState(() => {
+		const sessions = new Set(
+			[...document.querySelectorAll<HTMLElement>("[data-coding-session],[data-transcript-session]")]
+				.filter((root) => root.getClientRects().length > 0)
+				.map(({ dataset }) => dataset.codingSession ?? dataset.transcriptSession)
+				.filter(Boolean),
+		);
+		return sessions.size === 1 ? (sessions.values().next().value as SessionId) : undefined;
+	});
+	const place = useWorkspace(session, info);
+	const workspace = place.kind === "ready" ? place.held.data.info : undefined;
+	const things = useHeld(
+		ThingsList,
+		session && workspace?.present && workspace.kind === SessionWorkspace.name
+			? { workspace: session, kind: PROJECT_KIND, from: "here" }
+			: undefined,
+		projectsRead,
+	);
+	const project =
+		things.kind === "ready" && !things.held.data.list.moreAfter
+			? visibleProject(things.held.data.list.rows)
+			: undefined;
+	const options = useHeld(ProjectOptions, session && project ? { session } : undefined, projectRead);
+	return (
+		<>
+			<RowHeading>Project thread completions</RowHeading>
+			{place.kind === "loading" || things.kind === "loading" || options.kind === "loading" ? (
+				<output>Loading project settings…</output>
+			) : project && options.kind === "ready" && options.held.can.edit ? (
+				<ProjectSwitch
+					name={workspace?.name ?? project.name}
+					enabled={options.held.data.enabledProject === project.thing}
+					setEnabled={async (enabled, ctx) => {
+						await options.held.can.edit?.setEnabled({ project: project.thing, enabled }, ctx);
+					}}
+				/>
+			) : (
+				<p>Open one project session, without other sessions in split panes, to change its opt-in.</p>
+			)}
+		</>
+	);
+}
+
+export function ProjectSwitch({
+	name,
+	enabled,
+	setEnabled,
+}: {
+	name: string;
+	enabled: boolean;
+	setEnabled(enabled: boolean, ctx: Context): Promise<void>;
+}) {
+	const action = useAction();
+	return (
+		<>
+			<RowList>
+				<SwitchRow
+					label={`Analyze thread completions in ${name}`}
+					description="Off by default, for this project only. Each eligible reply can make one paid helper request containing only the final main-chat answer. Local rules only still disables requests."
+					checked={enabled}
+					disabled={action.pending}
+					onChange={(next) => void action.run((ctx) => setEnabled(next, ctx))}
+				/>
+			</RowList>
+			{action.error && <ErrorLine text={action.error} />}
+		</>
+	);
+}
+
+type Change = (patch: Partial<Config>, ctx: Context) => Promise<void>;
 export function CatalogRows({ config, update }: { config: Config; update: Change }) {
 	// Personal settings can be opened over a session or on Home. Include the session's
 	// scoped providers as well as the global catalog, with duplicates removed by ID.
