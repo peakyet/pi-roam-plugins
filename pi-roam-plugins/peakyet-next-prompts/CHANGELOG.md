@@ -4,7 +4,7 @@
 
 Include Schedule turns in shared model analysis and Q&A history for Next Prompts and Reading Lens.
 
-Add a default-off, per-project switch in Conversation helper for main-chat answers to successful thread completions. Send the cleaned main answer only, not the thread's report or any Q&A history.
+Analyze eligible main-chat answers to successful thread completions automatically in Projects sessions, with no per-project switch. Send the cleaned main answer only, not the thread's report or Q&A history. Local rules only still disables extra calls.
 
 ## [0.6.0]
 

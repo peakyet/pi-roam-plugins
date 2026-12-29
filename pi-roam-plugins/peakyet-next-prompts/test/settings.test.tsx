@@ -5,7 +5,7 @@ import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { useState } from "react";
 import { account } from "../personal.ts";
 import { defaults } from "../settings.ts";
-import { ProjectSwitch, SettingsRows } from "../settings-view.tsx";
+import { SettingsRows } from "../settings-view.tsx";
 
 const catalog = [
 	{
@@ -50,21 +50,4 @@ it("offers a configured endpoint and the whole conversation independently of the
 	await page.user.click(await page.screen.findByText("Whole conversation"));
 	await page.screen.findByText(/Full history may cost more/u);
 	assert.ok(await page.screen.findByText("Custom chat · Demo · low"));
-});
-
-it("lets the configured person turn the named project’s opt-in on and back off", async () => {
-	function FixtureProject() {
-		const [enabled, set] = useState(false);
-		return <ProjectSwitch name="Example project" enabled={enabled} setEnabled={async (next) => set(next)} />;
-	}
-	const page = await componentPage({ as: "owner" });
-	page.render(<FixtureProject />);
-	const toggle = await page.screen.findByRole("switch", {
-		name: /Analyze thread completions in Example project/u,
-		checked: false,
-	});
-	await page.user.click(toggle);
-	const enabled = await page.screen.findByRole("switch", { checked: true });
-	await page.user.click(enabled);
-	await page.screen.findByRole("switch", { checked: false });
 });

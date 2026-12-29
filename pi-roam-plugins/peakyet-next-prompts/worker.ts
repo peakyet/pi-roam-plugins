@@ -18,7 +18,6 @@ import { HighlightStore, serveHighlights } from "./highlight-store.ts";
 import { finalText, fitCurrent, payload, previous, question } from "./history.ts";
 import { completionBudget, request, resolveModel, sourceLabel } from "./inference.ts";
 import { extension } from "./plugin.ts";
-import { ProjectOptions } from "./project-options.ts";
 import { PROJECT_HISTORY, projectAnswer, projectCompletion } from "./project-turn.ts";
 import { ALL, modelKey, Options, target } from "./settings.ts";
 
@@ -54,7 +53,6 @@ export default defineFacet((host) => {
 		const catalog = part.get(Definitions, { workspace: session });
 		const adapters = part.registry(ModelProviderCode);
 		const options = part.get(Options, {});
-		const projectOptions = part.get(ProjectOptions, { session });
 		thingHarness(part, ModelProvider, (things) => ({
 			hooks: [
 				hook(GenerationTask, {
@@ -100,15 +98,7 @@ export default defineFacet((host) => {
 								return (
 									now?.known &&
 									!now.ended &&
-									projectOptions.state.value.kind === "live" &&
-									projectCompletion(
-										first,
-										api.conversationId,
-										session,
-										now,
-										holding.value,
-										projectOptions.enabledProject.value,
-									)
+									projectCompletion(first, api.conversationId, session, now, holding.value)
 								);
 							};
 							const completion = q === undefined;
@@ -118,7 +108,8 @@ export default defineFacet((host) => {
 							const final = completion
 								? await projectAnswer(api, end.first, end.answer, stillProject, ctx)
 								: finalText(await api.entry(end.answer, ctx), whole);
-							if (!final || signal.aborted) return;
+							// Recheck after awaited transcript reads before synchronously reserving the result slot.
+							if (!final || signal.aborted || recent.value.some((r) => r.entry === end.answer)) return;
 							row = {
 								conversation,
 								entry: end.answer,

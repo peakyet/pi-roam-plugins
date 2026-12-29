@@ -22,6 +22,7 @@ const author = { kind: "subagent", conversation: thread, name: "Build", outcome:
 const settings = { main, conversations: new Map([[thread, { name: "Build" }]]) };
 const projectRow = {
 	thing: project,
+	kind: "benv.projects.project",
 	workspace: session,
 	depth: 0,
 	ref: { state: { value: { kind: "live" } }, granted: new Set(["read"]) },
@@ -63,18 +64,19 @@ function reply(cid = here, stopReason = "stop"): EntryRecord {
 	} as unknown as EntryRecord;
 }
 
-it("only recognizes answered reports from registered project threads in the approved main chat", () => {
+it("automatically recognizes answered reports only in a verified project’s main chat", () => {
 	const held = holding(projectRow);
-	const accepts = (entry: EntryRecord, scope = session, projects = held, optIn: string | null = project) =>
-		projectCompletion(entry, here, scope, settings, projects, optIn);
-	assert.equal(accepts(input(), session, held, null), false, "an actual project is not an opt-in");
+	const accepts = (entry: EntryRecord, scope = session, projects = held) =>
+		projectCompletion(entry, here, scope, settings, projects);
 	assert.equal(accepts(input()), true);
-	assert.equal(accepts(input(), session, held, "different-project"), false);
+	assert.equal(accepts(input(), "another-session", holding({ ...projectRow, workspace: "another-session" })), true);
 	assert.equal(accepts(input(), "different-session"), false);
 	assert.equal(accepts(input(), session, holding()), false);
+	assert.equal(projectCompletion(input(), here, session, settings, undefined), false);
 	assert.equal(accepts(input(), session, holding({ ...projectRow, depth: 1 })), false);
-	assert.equal(accepts(input(), session, holding({ ...projectRow, thing: "different-project" })), false);
-	assert.equal(accepts(input(), session, holding(projectRow, { ...projectRow, thing: "0" })), false);
+	assert.equal(accepts(input(), session, holding({ ...projectRow, kind: "pi.coding.project" })), false);
+	const revoked = { ...projectRow, ref: { ...projectRow.ref, state: { value: { kind: "denied" } } } };
+	assert.equal(accepts(input(), session, holding(projectRow, { ...revoked, thing: "0" })), false);
 	assert.equal(
 		accepts(input(), session, holding({ ...projectRow, ref: { ...projectRow.ref, granted: new Set() } })),
 		false,
@@ -85,14 +87,7 @@ it("only recognizes answered reports from registered project threads in the appr
 	assert.equal(accepts(input({ ...author, conversation: "31" as ConversationKey })), false);
 	assert.equal(accepts(input(author, conversationId(thread))), false);
 	assert.equal(
-		projectCompletion(
-			input(author, conversationId(thread)),
-			conversationId(thread),
-			session,
-			settings,
-			held,
-			project,
-		),
+		projectCompletion(input(author, conversationId(thread)), conversationId(thread), session, settings, held),
 		false,
 	);
 	assert.equal(accepts(input(author, here, "pi.user")), false);
@@ -122,7 +117,7 @@ it("prepares only the cleaned main answer, with no report, thread text, or prior
 			return { items: [{ ...reply(), kind: "pi.tool-result", model: undefined }] };
 		},
 	};
-	const eligible = () => projectCompletion(report, here, session, settings, holding(projectRow), project);
+	const eligible = () => projectCompletion(report, here, session, settings, holding(projectRow));
 	const final = await projectAnswer(api, first, last, eligible, BACKGROUND_CONTEXT);
 	assert.deepEqual(final, { timestamp: 42, lines: ["The test passed.", "Follow up on the docs."] });
 	const history = await previous(api, first, PROJECT_HISTORY, BACKGROUND_CONTEXT);
