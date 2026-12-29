@@ -11,16 +11,23 @@ Highlights: Choose 0 to ${MAX_HIGHLIGHTS} distinct numeric IDs from the LAST a a
 Suggestions: Consider up to six candidate next requests and compare them by goal fit (35%), natural continuation (25%), practical benefit (20%), specificity (10%) and diversity (10%). Reject duplicates, finished work, previously rejected options, irrelevant ideas and generic fillers. Choose up to two complementary requests the person could send, each 4–64 characters in their language, ideally using concrete project terms. If only one useful next step exists, return one. Use an empty suggestions array only when there is no useful next step. No bullets, commands, links, secrets or destructive actions. Return only the final choices.`;
 
 export function cleanText(text: string, whole = false) {
-	return prose(text, whole)
+	const plain = prose(text, whole)
 		.replace(/(?:\*\*|__|~~|`|^\s{0,3}(?:#{1,6}|[-*+]|\d+[.)])\s+)/gmu, "")
-		.replace(/<[^>\n]{1,120}>/gu, "")
-		.replace(/\b(?:sk-[\w-]{16,}|Bearer\s+\S+|[\w.-]+@[\w.-]+\.\w+)\b/giu, "[redacted]");
+		.replace(/<[^>\n]{1,120}>/gu, "");
+	// Avoid retrying the email pattern at every boundary in dotted identifiers.
+	// With @ present keep the original single pass: matches can overlap.
+	const sensitive = plain.includes("@")
+		? /\b(?:sk-[\w-]{16,}|Bearer\s+\S+|[\w.-]+@[\w.-]+\.\w+)\b/giu
+		: /\b(?:sk-[\w-]{16,}|Bearer\s+\S+)\b/giu;
+	return plain.replace(sensitive, "[redacted]");
 }
+
+let split: Intl.Segmenter | undefined;
 
 /** Bound input and omit fenced code, URLs, quoted messages and non-visible Markdown. */
 export function sentences(answer: string, whole = false): string[] {
 	const clean = cleanText(answer, whole);
-	const split = new Intl.Segmenter(undefined, { granularity: "sentence" });
+	split ??= new Intl.Segmenter(undefined, { granularity: "sentence" });
 	const list: string[] = [];
 	let length = 0;
 	for (const { segment } of split.segment(clean)) {

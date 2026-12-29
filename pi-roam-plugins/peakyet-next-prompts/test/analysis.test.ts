@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { assess, decode, sentences } from "../analysis.ts";
+import { assess, cleanText, decode, sentences } from "../analysis.ts";
 
 it("sends bounded prose instead of code, quoted messages, and link destinations", () => {
 	const text =
@@ -97,4 +97,21 @@ it("accepts different selection sizes without padding and caps only at five dist
 	const cut = assess('{"highlights":[8,3,12,10,1],"suggestions":["unfinished', texts, "length");
 	assert.deepEqual(cut.highlights, extra?.highlights);
 	assert.equal(decode('{"highlights":[0,1],"suggestions":[]}', texts.slice(0, 2))?.highlights.length, 1);
+});
+
+it("preserves secret masking with and without email candidates, including overlapping matches", () => {
+	assert.equal(cleanText("Bearer secret and sk-1234567890abcdef."), "[redacted] and [redacted].");
+	assert.equal(
+		cleanText("Send **Bearer abc@example.org** to [a@b.com](https://example.org)."),
+		"Send [redacted] to [redacted].",
+	);
+	assert.equal(cleanText("io.project.module.".repeat(500)), "io.project.module.".repeat(500));
+});
+
+it("preserves sentence indices across mixed cleanup paths and repeated bounded and whole calls", () => {
+	const text = "First.\n![hidden](photo.png) **Use [this link](file.txt).**\n> ignore\n请重试。\nLast.";
+	for (const whole of [false, true, false]) {
+		assert.deepEqual(sentences(text, whole), ["First.", "Use this link.", "请重试。", "Last."]);
+		assert.deepEqual(sentences("No links. Next step.", whole), ["No links.", "Next step."]);
+	}
 });

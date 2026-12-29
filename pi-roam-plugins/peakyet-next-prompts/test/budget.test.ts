@@ -44,3 +44,11 @@ it("distinguishes a provider bill, a tiny estimate, missing rates and an actual 
 		"Test · Cost unavailable · timed out",
 	);
 });
+
+it("labels ambiguous zero and sub-percent cache reads without counting writes as hits", () => {
+	const label = (cacheRead: number) =>
+		sourceLabel("Test", { input: 900 - cacheRead, cacheWrite: 100, cacheRead }, "history trimmed");
+	assert.equal(label(0), "Test · Cost unavailable · 0% cached or unreported · history trimmed");
+	for (const n of [1, 9]) assert.equal(label(n), "Test · Cost unavailable · <1% cached · history trimmed");
+	assert.equal(label(10), "Test · Cost unavailable · 1% cached · history trimmed");
+});

@@ -50,3 +50,10 @@ it("does not promote fenced code, quoted messages or control characters", () => 
 		assert.equal(valid(s), false);
 	assert.deepEqual(suggest("Done!"), []);
 });
+
+it("keeps literal brackets and strips URLs even without Markdown destinations", () => {
+	const literal = "[".repeat(4000);
+	assert.equal(prose(`${literal} https://example.org`), literal);
+	assert.equal(prose("![pic](photo.png) [Read this](file.txt) https://example.org"), "Read this");
+	assert.equal(prose("[unfinished](file"), "[unfinished](file");
+});

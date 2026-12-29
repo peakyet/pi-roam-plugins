@@ -35,14 +35,13 @@ export function lastAnswer(value: unknown) {
 }
 
 export function prose(answer: string, whole = false) {
-	return answer
+	let text = answer
 		.slice(0, whole ? undefined : 24000)
 		.replace(/^ {0,3}(```+|~~~+)[^\n]*\n[\s\S]*?(?:^ {0,3}\1[ \t]*$|(?![\s\S]))/gmu, " ")
-		.replace(/^[ \t]*>[^\n]*/gmu, " ")
-		.replace(/!\[[^\]]*\]\([^)]*\)/gu, " ")
-		.replace(/\[([^\]]+)\]\([^)]*\)/gu, "$1")
-		.replace(/https?:\/\/\S+/gu, " ")
-		.trim();
+		.replace(/^[ \t]*>[^\n]*/gmu, " ");
+	// Neither images nor links can match without a destination opener.
+	if (text.includes("](")) text = text.replace(/!\[[^\]]*\]\([^)]*\)/gu, " ").replace(/\[([^\]]+)\]\([^)]*\)/gu, "$1");
+	return text.replace(/https?:\/\/\S+/gu, " ").trim();
 }
 
 /** A chip shows exactly what will be inserted. No commands, markup, invisible controls or multiline drafts. */

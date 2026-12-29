@@ -27,7 +27,12 @@ function costLabel(cost: CallUsage["cost"]) {
 
 export function sourceLabel(name: string, usage: CallUsage, notice?: string) {
 	const total = usage.input + usage.cacheRead + usage.cacheWrite;
-	const cache = total > 0 ? `${Math.round((100 * usage.cacheRead) / total)}% cached` : undefined;
+	let cache: string | undefined;
+	if (total > 0) {
+		// Pi normalizes omitted cache-read counts to zero on some providers.
+		const percent = (100 * usage.cacheRead) / total;
+		cache = percent === 0 ? "0% cached or unreported" : `${percent < 1 ? "<1" : Math.round(percent)}% cached`;
+	}
 	return [name, costLabel(usage.cost), cache, notice].filter(Boolean).join(" · ");
 }
 
