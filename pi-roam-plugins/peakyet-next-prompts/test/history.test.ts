@@ -41,9 +41,31 @@ function answer(text: string) {
 		],
 	} as unknown as EntryRecord;
 }
-it("extracts personal questions only, ignoring envelopes, chat and expanded files", () => {
+it("extracts personal questions, ignoring envelopes, chat and expanded files", () => {
 	assert.equal(question(input("Add a grid.")), "Add a grid.");
 	assert.equal(question(input("No", "someone-else")), undefined);
+});
+it("accepts Schedule by plugin ID for current and previous turns, not by display name", async () => {
+	const job = (plugin: string) =>
+		({
+			...input("Check the build."),
+			data: {
+				chat: { messages: 1 },
+				mentions: [{ blocks: 1 }],
+				author: { kind: "plugin", plugin, name: "Schedule" },
+			},
+		}) as EntryRecord;
+	const scheduled = job("peakyet.schedule");
+	assert.equal(question(scheduled), "Check the build.");
+	assert.equal(question(job("other.schedule")), undefined);
+	const items = [answer("Build passed."), scheduled, answer("Started."), input("Start it.")];
+	const api = { conversationId, entries: async () => ({ items }) };
+	for (const limit of [2, ALL]) {
+		assert.deepEqual(await previous(api, 10 as EntryId, limit, BACKGROUND_CONTEXT), [
+			{ q: "Start it.", a: ["Started."] },
+			{ q: "Check the build.", a: ["Build passed."] },
+		]);
+	}
 });
 it("loads chronological Q&A and stops at a different sender", async () => {
 	const items = [

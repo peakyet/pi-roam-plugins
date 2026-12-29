@@ -11,7 +11,9 @@ export type Pair = { q: string; a: string[] };
 export function question(entry: EntryRecord | undefined, whole = false): string | undefined {
 	if (!entry || entry.kind !== INPUT_ENTRY) return;
 	const sender = inputAuthor(entry);
-	if (sender?.kind !== "person" || sender.person !== person) return;
+	// Schedule verifies owner and session send access before delivering a job.
+	const scheduled = sender?.kind === "plugin" && sender.plugin === "peakyet.schedule";
+	if (!scheduled && !(sender?.kind === "person" && sender.person === person)) return;
 	const message = entry.model?.[0];
 	if (message?.role !== "user" || typeof message.content === "string") return;
 	const text = saidParts(message.content, entry)
