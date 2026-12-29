@@ -8,7 +8,7 @@ Choose **Schedules** directly below **Search** in the Coding sidebar, or open th
 
 The manager uses a two-pane layout with a status sidebar and a single task list. It shows your own tasks across all sessions, with Upcoming, Paused, Failed and Completed filters. On narrow screens the filters become a horizontal strip. Search by prompt, filter by status, or use a session name to open its conversation. The board refreshes every 15 seconds while visible.
 
-Edit a future prompt, time or repeat interval without deleting it. Saving an edit to a paused task keeps it paused. Resume, pause, or confirm deletion on the card. Completed means the one-time prompt was sent, not that the agent finished its work. For a failed delivery, check the transcript before creating a replacement.
+Edit a future prompt, time or repeat interval without deleting it. Saving an edit to a paused task keeps it paused. Resume, pause, or confirm deletion on the card. Completed means the one-time prompt was sent, not that the agent finished its work. Use **Clear completed** to remove your completed tasks across all sessions, regardless of the current search or filter. It does not affect upcoming, paused, sending or failed tasks, or delete any conversations or messages. For a failed delivery, check the transcript before creating a replacement.
 
 ## Agent access
 

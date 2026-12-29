@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "peakyet.schedule",
-	"version": "0.7.0",
+	"version": "0.7.1",
 	"title": "Schedule",
 	"description": "Schedule one-time and repeating prompts for a session’s main agent."
 }

@@ -118,6 +118,16 @@ function Board({ workspace, close, navigate }: { workspace: WorkspaceId; close: 
 		const result = await run((ctx) => api.setCrossSessionAccess({ enabled }, ctx));
 		if (result.kind === "done") setCrossSessionAccess(result.value.enabled);
 	}
+	const hasCompleted = cards?.some((card) => card.status === "done") ?? false;
+	async function clearCompleted() {
+		if (!api || pending || !hasCompleted) return;
+		++epoch.current;
+		const result = await run((ctx) => api.clearCompleted({}, ctx));
+		if (result.kind === "done") {
+			setCards(result.value);
+			setDeleting(undefined);
+		}
+	}
 	async function save(op: Operation) {
 		if (!api) return;
 		const { session, ...before } = op.card;
@@ -288,16 +298,21 @@ function Board({ workspace, close, navigate }: { workspace: WorkspaceId; close: 
 						/>
 					) : (
 						<>
-							<label className={styles.search}>
-								<Glyph kind="search" />
-								<input
-									type="search"
-									aria-label="Search prompts"
-									placeholder="Search tasks…"
-									value={search}
-									onChange={(e) => setSearch(e.target.value)}
-								/>
-							</label>
+							<div className={styles.listTools}>
+								<label className={styles.search}>
+									<Glyph kind="search" />
+									<input
+										type="search"
+										aria-label="Search prompts"
+										placeholder="Search tasks…"
+										value={search}
+										onChange={(e) => setSearch(e.target.value)}
+									/>
+								</label>
+								<button type="button" disabled={pending || !hasCompleted} onClick={clearCompleted}>
+									Clear completed
+								</button>
+							</div>
 							{!cards ? (
 								<div className={styles.empty}>Loading tasks…</div>
 							) : !visible.length ? (

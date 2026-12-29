@@ -327,6 +327,16 @@
 	flex: 1;
 	scrollbar-gutter: stable;
 }
+.listTools {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-bottom: 22px;
+}
+.listTools > button {
+	flex-shrink: 0;
+	white-space: nowrap;
+}
 .board .search {
 	display: flex;
 	align-items: center;
@@ -335,10 +345,11 @@
 	border-radius: 8px;
 	background: var(--wash);
 	padding: 0 11px;
-	margin: 0 0 22px;
+	margin: 0;
 	color: var(--muted);
 	height: 36px;
-	flex: initial;
+	flex: 1;
+	min-width: 0;
 }
 .board .search input {
 	border: 0;
@@ -346,6 +357,7 @@
 	background: none;
 	font-size: 12px;
 	width: 100%;
+	min-width: 0;
 	outline: none;
 	color: var(--ink);
 }

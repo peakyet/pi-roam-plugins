@@ -76,3 +76,27 @@ it("manager lists only the owner across sessions, rejects stale edits and preser
 		Object.assign(Object.create(null), { ...paused, prompt: "Later", at: 500, repeat: "daily" }),
 	);
 });
+it("clears only completed entries of the calling owner across sessions", async (t) => {
+	const q = new Queue(":memory:");
+	t.after(() => q.db.close());
+	const otherSession = { ...scope, session: "elsewhere" } as Scope;
+	const otherOwner = { ...scope, person: "someone" } as Scope;
+	const insert = q.db.prepare("INSERT INTO jobs VALUES (?, ?, ?, ?, ?, ?, ?, 0, '')");
+	const seed = (id: string, who: Scope, status: string, repeat = "once") =>
+		insert.run(id, who.person, who.session, id, draft.at, repeat, status);
+	seed("done-a", scope, "done");
+	seed("done-b", otherSession, "done");
+	seed("another-owners-done", otherOwner, "done");
+	seed("active", scope, "active");
+	seed("paused", scope, "paused");
+	seed("failed", scope, "failed");
+	seed("repeat", otherSession, "active", "daily");
+	seed("sending", otherSession, "sending");
+	const ids = () => q.clearCompleted(scope.person).map(({ id }) => id);
+	assert.deepEqual(ids(), ["active", "failed", "paused", "repeat", "sending"]);
+	assert.deepEqual(ids(), ["active", "failed", "paused", "repeat", "sending"]);
+	assert.deepEqual(
+		q.list(otherOwner).map(({ id }) => id),
+		["another-owners-done"],
+	);
+});

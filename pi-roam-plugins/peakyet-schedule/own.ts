@@ -66,6 +66,7 @@ export const Manager = schedulePlugin.remote("manager", {
 	state: {},
 	methods: {
 		list: method(obj({}), arr(Card)),
+		clearCompleted: method(obj({}), arr(Card)),
 		crossSessionAccess: method(obj({}), Access),
 		setCrossSessionAccess: method(Access, Access),
 		change: method(obj({ ...target, action: oneOf("pause", "resume", "delete") }), arr(Card)),

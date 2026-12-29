@@ -50,6 +50,10 @@ export class Queue {
 			.prepare("SELECT session,id,prompt,at,repeat,status,last,result FROM jobs WHERE person=? ORDER BY at,id")
 			.all(person) as Card[];
 	}
+	clearCompleted(person: PersonId) {
+		this.db.prepare("DELETE FROM jobs WHERE person=? AND status='done'").run(person);
+		return this.board(person);
+	}
 	edit(scope: Scope, id: string, before: Task, draft: Draft, now: number) {
 		if (!draft.prompt.trim() || draft.at <= now) throw invalid("args", "Enter a prompt and a future time.");
 		// Stale editors cannot overwrite a delivery or a change made in another tab.

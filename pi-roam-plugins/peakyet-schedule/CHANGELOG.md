@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.7.1]
+
+Added one-click cleanup for completed task history.
+
 ## [0.7.0]
 
 Added opt-in cross-session schedule management and discovery for agents on the same Pi.

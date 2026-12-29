@@ -129,6 +129,7 @@ export default defineFacet((host) => {
 			const list = async () => current().board(person);
 			return {
 				list,
+				clearCompleted: async () => current().clearCompleted(person),
 				crossSessionAccess: async () => ({ enabled: current().crossSessionOwner() === person }),
 				setCrossSessionAccess: async ({ enabled }, context) => {
 					const state = live;

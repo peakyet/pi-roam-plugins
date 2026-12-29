@@ -52,7 +52,8 @@ it("owner manages a scheduled prompt and can grant or revoke agent access", asyn
 
 import { useAction, useHeld } from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
-import { Schedule } from "../own.ts";
+import { Manager, Schedule } from "../own.ts";
+import { deleteScheduleFixtures, seedScheduleHistory } from "./schedule-fixture.node.ts";
 
 function Probe({ workspace }: { workspace: WorkspaceId }) {
 	const hold = useHeld(Schedule, { session: sessionOf(workspace) }, []);
@@ -319,4 +320,50 @@ it("owner can enable and revoke cross-session access from the manager", async ()
 	await waitFor(() => assert.equal(checkbox.checked, true));
 	await page.user.click(checkbox);
 	await waitFor(() => assert.equal(checkbox.checked, false));
+});
+
+it("clears completed history in one click, even with a filter, and handles errors", async () => {
+	const page = await componentPage({ as: "owner" });
+	const session = sessionOf(
+		await page.things.makeWorkspace({
+			kind: SessionWorkspace.name,
+			workspace: page.pi,
+			name: "Clear history fixture",
+			input: {},
+			by: { kind: "manual" },
+		}),
+	);
+	await seedScheduleHistory(page.person, session);
+	try {
+		page.render(<BoardButton workspace={page.pi} />);
+		await page.user.click(await page.screen.findByRole("button", { name: "Schedule manager" }));
+		const clear = (await page.screen.findByRole("button", { name: "Clear completed" })) as HTMLButtonElement;
+		await page.screen.findByText("Completed fixture");
+		assert.equal(clear.disabled, false);
+
+		page.calls.refuse(Manager, "clearCompleted", new Error("Could not clear fixture."));
+		await page.user.click(clear);
+		assert.match((await page.screen.findByRole("alert")).textContent ?? "", /Could not clear fixture/);
+		assert.ok(page.screen.getByText("Completed fixture"));
+		assert.equal(clear.disabled, false);
+
+		await page.user.click(await page.screen.findByRole("button", { name: /^Upcoming/ }));
+		await page.screen.findByText("Upcoming fixture");
+		assert.equal(page.screen.queryByText("Completed fixture"), null);
+		const held = page.calls.hold(Manager, "clearCompleted");
+		await page.user.click(clear);
+		await held.made;
+		try {
+			await waitFor(() => assert.equal(clear.disabled, true));
+			assert.equal(page.screen.queryByRole("alert"), null);
+		} finally {
+			held.release();
+		}
+		await page.screen.findByRole("button", { name: "Completed · 0" });
+		assert.equal(clear.disabled, true);
+		assert.ok(page.screen.getByRole("button", { name: "Clear history fixture ↗" }));
+		assert.ok(page.screen.getByText("Upcoming fixture"));
+	} finally {
+		await deleteScheduleFixtures(session);
+	}
 });
