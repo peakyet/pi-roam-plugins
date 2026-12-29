@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+Hide reply helpers in Projects threads without changing the main project chat or ordinary conversations.
+
 Keep live, saved and local highlights sparse. Limit short replies to one meaningful mark, cap visible text coverage and leave generic progress unmarked.
 
 ## [0.4.2]
