@@ -5,6 +5,12 @@ import { cleanText, labeled, sentences } from "./analysis.ts";
 import { person } from "./personal.ts";
 import { ALL, type Config } from "./settings.ts";
 
+// Recent Responses models can reuse an implicit cache breakpoint at an earlier
+// user message ending, not inside one continually rewritten message.
+export function separateTurns(history: Config["history"], api: string, first: EntryRecord | undefined) {
+	return history === ALL && api === "openai-responses" && first !== undefined && inputAuthor(first)?.kind === "person";
+}
+
 export type Pair = { q: string; a: string[] };
 
 /** Never copy the sender, @-mention expansions, chat digest, images or tool results. */
@@ -44,6 +50,7 @@ export async function previous(
 	limit: number,
 	ctx: Context,
 	budget = { remaining: Infinity, trimmed: false },
+	separate = false,
 ): Promise<Pair[]> {
 	const pairs: Pair[] = [];
 	const whole = limit === ALL;
@@ -72,7 +79,8 @@ export async function previous(
 				if (q !== undefined && pending?.length) {
 					const pair = { q, a: pending };
 					if (whole) {
-						budget.remaining -= size(serialize(pair)) + 1;
+						// Reserve framing for each extra user message instead of one JSONL newline.
+						budget.remaining -= size(serialize(pair)) + (separate ? 16 : 1);
 						if (budget.remaining < 0) {
 							budget.trimmed = true;
 							return pairs.reverse();
@@ -123,8 +131,13 @@ function serialize({ q, a }: { q?: string; a: string[] }) {
 
 /** Serialize the same pair the same way on successive turns. No clock, changing
  * counters, selection metadata or per-turn prefixes. Short pairs replay verbatim. */
-export function payload(history: Config["history"], prior: Pair[], current: Pair) {
-	if (history === ALL) return [...prior, current].map(serialize).join("\n");
+export function payload(history: Config["history"], prior: Pair[], current: Pair): string;
+export function payload(history: Config["history"], prior: Pair[], current: Pair, separate: boolean): string | string[];
+export function payload(history: Config["history"], prior: Pair[], current: Pair, separate = false) {
+	if (history === ALL) {
+		const records = [...prior, current].map(serialize);
+		return separate ? records : records.join("\n");
+	}
 	const records =
 		history > 0
 			? prior.slice(-history).map(({ q, a }) => {

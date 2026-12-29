@@ -9,7 +9,7 @@ import {
 } from "@earendil-works/pi-roam/v1/worker";
 import type { InterfaceHeld } from "@earendil-works/pi-roam/v1/worker/harness";
 import type { ModelProviderRequests } from "@earendil-works/pi-roam/v1/worker/providers";
-import { instructions } from "./analysis.ts";
+import { instructions, turnInstructions } from "./analysis.ts";
 import type { Definitions } from "./definitions.ts";
 
 type CallUsage = Pick<Usage, "input" | "cacheRead" | "cacheWrite"> & {
@@ -95,15 +95,19 @@ export function completionBudget(model: Model<Api>) {
 }
 export async function request(
 	{ models, model }: { models: Models; model: Model<Api> },
-	content: string,
+	content: string | string[],
 	signal: AbortSignal,
 ) {
 	const { effort, maxTokens } = completionBudget(model);
 	const response = await models.completeSimple(
 		model,
 		{
-			systemPrompt: instructions,
-			messages: [{ role: "user", content, timestamp: Date.now() }],
+			systemPrompt: Array.isArray(content) ? turnInstructions : instructions,
+			messages: (Array.isArray(content) ? content : [content]).map((text) => ({
+				role: "user",
+				content: text,
+				timestamp: Date.now(),
+			})),
 		},
 		{
 			...(effort === "off" ? {} : { reasoning: effort }),
