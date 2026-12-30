@@ -53,6 +53,12 @@ export function Choices({
 	focus,
 }: Pick<ComposerButtonProps, "insert" | "focus"> & { answer: string; insight?: Insight | undefined }) {
 	const { empty } = Composer.useStatus();
+	const actions = Composer.useActions();
+	const quickSent = useRef(false);
+	useEffect(() => {
+		// Once the draft is back (e.g. a refused send), clearing it allows another quick send.
+		if (!empty) quickSent.current = false;
+	}, [empty]);
 	// Allow the worker's pending notice to follow the main answer before revealing a local fallback.
 	const [fallback, setFallback] = useState<string[]>();
 	const phase = insight?.phase;
@@ -67,21 +73,41 @@ export function Choices({
 	}, [answer, phase]);
 	const items = insight?.phase === "ready" ? insight.suggestions : fallback;
 	if (!empty || !items?.length) return null;
+	const source =
+		phase === "ready"
+			? (insight?.source ?? "Model suggestion")
+			: `Local suggestion · ${insight?.source ?? (phase === "pending" ? "helper still pending" : "no saved helper result")}`;
+	const edit = (item: string) => {
+		if (actions.getValue().length !== 0) return;
+		insert(item);
+		focus();
+	};
 	return (
 		<AboveComposer>
 			{items.map((item) => (
 				<button
 					key={item}
-					title={
-						phase === "ready"
-							? (insight?.source ?? "Model suggestion")
-							: `Local suggestion · ${insight?.source ?? (phase === "pending" ? "helper still pending" : "no saved helper result")}`
-					}
+					title={`${source}\nClick to send · Right-click to edit`}
+					aria-description="Click to send now. Right-click or press Enter or Space to edit."
 					type="button"
 					className={styles.chip}
-					onClick={() => {
-						insert(item);
-						focus();
+					onClick={(event) => {
+						if (event.button !== 0) return;
+						// Keep keyboard and assistive-technology activation safe for reviewing a draft.
+						if (event.detail === 0) {
+							edit(item);
+							return;
+						}
+						// The draft can change before the chips unmount. Never send pre-existing text or attachments.
+						if (quickSent.current || actions.getValue().length !== 0 || !actions.insert(item)) return;
+						// Submit through this composer and block repeats before the conversation updates.
+						quickSent.current = true;
+						actions.submit(event.nativeEvent);
+					}}
+					onContextMenu={(event) => {
+						event.preventDefault();
+						event.stopPropagation();
+						edit(item);
 					}}
 				>
 					<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">

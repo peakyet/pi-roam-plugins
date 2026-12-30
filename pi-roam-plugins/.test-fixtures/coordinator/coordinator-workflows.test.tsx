@@ -141,28 +141,55 @@ async function setup() {
 	);
 	return { page, base, chat, makeThread };
 }
-const scope = (session: SessionId) => {
+const sessionHost = (session: SessionId) => {
 	const host = document.querySelector<HTMLElement>(
 		`[data-transcript-session="${session}"], [data-coding-session="${session}"]`,
 	);
 	assert.ok(host, `session rendered: ${session}`);
-	return within(host);
+	return host;
 };
-it("runs both reply helpers in the actual Coordinator chat and a delegated thread", async () => {
+const scope = (session: SessionId) => within(sessionHost(session));
+it("runs both reply helpers and targets the right composer in Coordinator chat and a delegated thread", async () => {
 	const { page, base, chat, makeThread } = await setup();
 	const thread = await makeThread("Thread for follow-ups");
+	const chip = (session: SessionId) =>
+		waitFor(() => scope(session).getByRole("button", { name: DRAFT }));
+	const sent = (session: SessionId) =>
+		scope(session).queryAllByText(DRAFT, {
+			selector: "[data-transcript-user=own] *",
+		});
+	const answers = (session: SessionId) =>
+		Array.from(sessionHost(session).querySelectorAll("[data-transcript-answer=final]"))
+			.filter((answer) => answer.textContent?.includes(ANSWER));
 	await personSays(page, chat, "Fix the rendering bug");
-	await waitFor(() => {
-		assert.ok(scope(chat).getByRole("button", { name: DRAFT }));
-	});
+	await chip(chat);
 	navigate(uri(page.pi, base, thread));
 	await personSays(page, thread, "Fix the rendering bug");
-	await waitFor(() => {
-		assert.ok(scope(thread).getByRole("button", { name: DRAFT }));
-	});
+	const threadChip = await chip(thread);
 	await waitFor(() =>
 		assert.equal(CSS.highlights.get("peakyet-reading-lens")?.size, 2),
 	);
+	await page.user.click(threadChip);
+	await waitFor(() => {
+		assert.equal(sent(thread).length, 1);
+		assert.equal(answers(thread).length, 2); // It reached the agent, not people-only chat.
+	});
+	navigate(uri(page.pi, base));
+	const chatChip = await chip(chat);
+	const editor = chatChip
+		.closest("[data-next-prompts]")
+		?.nextElementSibling?.querySelector("[contenteditable=true]");
+	assert.ok(editor);
+	await page.user.click(chatChip, "right");
+	await waitFor(() => assert.equal(editor.textContent?.trim(), DRAFT));
+	assert.equal(document.activeElement, editor);
+	assert.equal(sent(chat).length, 0);
+	await page.user.keyboard("{Control>}a{/Control}{Backspace}");
+	await page.user.click(await chip(chat));
+	await waitFor(() => {
+		assert.equal(sent(chat).length, 1);
+		assert.equal(answers(chat).length, 2);
+	});
 });
 
 const byRole = (page: ComponentPage, name: string) =>

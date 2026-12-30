@@ -1,8 +1,8 @@
 # Next Prompts
 
-Suggests two context-sensitive follow-ups above the prompt box. Pick one to edit it as a draft, never to send it.
+Suggests two context-sensitive follow-ups above the prompt box.
 
-Switch **Next Prompts** on or off in Plugins. In a session, wait for an answer and leave the draft empty. Select a chip to put the displayed text in the composer. Review or edit it, then press Send yourself. Suggestions disappear when the draft is nonempty or the agent is working.
+Switch **Next Prompts** on or off in Plugins. In a session, wait for an answer and leave the draft empty. **Left-click** a suggestion to send it immediately to that composer’s agent. **Right-click** it to fill and focus the prompt box without sending. With the keyboard, focus a suggestion and press **Enter** or **Space** to edit it, then use the normal Send control when it’s ready. Suggestions disappear when the draft is nonempty or the agent is working.
 
 ## Your settings → Conversation helper
 
@@ -28,7 +28,7 @@ For this report trigger the helper sends only the cleaned final coordinator answ
 
 The worker uses Pi's provider permissions. No tools, no extra agent or chat messages. Reasoning calls have up to 3,072 output tokens including reasoning, non-reasoning calls up to 1,024, subject to provider limits. Direct DeepSeek chat completions use JSON mode. The timeout is 90 seconds for Whole conversation or 20 seconds otherwise; reported usage counts toward session spending. If unavailable, local rules take over without switching to another paid provider.
 
-The last 20 results are in memory per session worker and visible under session Read permission. Model highlight selections are retained beyond this cache in the session store: only the conversation key, answer key, sentence indices and whole-mode flag are saved. The read-only per-answer lookup requires session Read. Scrolling or reopening never runs the model. Model answers may omit chips if no useful next step exists. Hover a button to see its source. On failure, unavailable model, old replies or a cold cache, English/Chinese rules in `prompts.ts` provide local choices. Suggestions are drafts, not instructions to trust or automatically send.
+The last 20 results are in memory per session worker and visible under session Read permission. Model highlight selections are retained beyond this cache in the session store: only the conversation key, answer key, sentence indices and whole-mode flag are saved. The read-only per-answer lookup requires session Read. Scrolling or reopening never runs the model. Model answers may omit chips if no useful next step exists. Hover a button to see its source. On failure, unavailable model, old replies or a cold cache, English/Chinese rules in `prompts.ts` provide local choices. Suggestions are not instructions to trust. Right-click to review or revise one before sending.
 
 ### Whole conversation: direct replies
 
