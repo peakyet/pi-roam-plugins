@@ -6,7 +6,7 @@ import { useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { useState } from "react";
 import styles from "./chips.module.css";
 import { extension } from "./plugin.ts";
-import { ALL, type Config, modelKey, Options } from "./settings.ts";
+import { ALL, ANSWER_ONLY, type Config, modelKey, Options } from "./settings.ts";
 
 const messages = extension.messages({ en: { title: "Conversation helper" }, de: { title: "Unterhaltungsassistent" } });
 export function registerSettings(self: FacetSelf) {
@@ -42,7 +42,7 @@ export function modelChoices(catalog: readonly ProviderRows[], current: Config["
 }
 const history = [
 	{ value: ALL, label: "Whole conversation" },
-	{ value: -1, label: "Answer only" },
+	{ value: ANSWER_ONLY, label: "Answer only" },
 	{ value: 0, label: "Current Q&A" },
 	{ value: 2, label: "Last 2 pairs + current" },
 	{ value: 4, label: "Last 4 pairs + current" },
@@ -138,7 +138,7 @@ export function SettingsRows({
 			<p>
 				{config.model === "local"
 					? "Local rules are active. No extra model call is made and history is ignored."
-					: `One paid request per eligible reply sends ${config.history === ALL ? "all available Q&A text" : config.history === -1 ? "only the answer" : config.history === 0 ? "the current Q&A" : "the current exchange and recent Q&A"} to ${config.model === "conversation" ? "the chat model’s provider" : "the selected provider"}. Only models permitted in that session can run. If unavailable, local rules take over.`}
+					: `One paid request per eligible reply sends ${config.history === ALL ? "all available Q&A text" : config.history === ANSWER_ONLY ? "only the answer" : config.history === 0 ? "the current Q&A" : "the current exchange and recent Q&A"} to ${config.model === "conversation" ? "the chat model’s provider" : "the selected provider"}. Only models permitted in that session can run. If unavailable, local rules take over.`}
 			</p>
 			{config.model !== "local" && config.history === ALL && (
 				<p>

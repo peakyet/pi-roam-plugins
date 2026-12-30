@@ -3,7 +3,6 @@ import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { Components, componentOf, useHeld } from "@earendil-works/pi-roam/v1/web";
 import { AnswerFoot, type AnswerFootProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { Insights, SavedHighlights } from "peakyet-next-prompts/contract";
-import { useReplyHelpers } from "peakyet-next-prompts/web-scope";
 import { type RefObject, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type Span, selected } from "./rank.ts";
 import { savedQuotes } from "./saved-quotes.ts";
@@ -42,23 +41,15 @@ function LensFoot(props: AnswerFootProps) {
 		<>
 			{scope === undefined ? (
 				<BuiltIn {...props} />
-			) : scope === null ? (
-				<ActiveLens footer={props} marker={marker} />
 			) : (
-				<ScopedLens footer={props} marker={marker} scope={scope} />
+				<ActiveLens footer={props} marker={marker} scope={scope ?? undefined} />
 			)}
 			<span hidden ref={marker} />
 		</>
 	);
 }
 
-function ScopedLens(props: { footer: AnswerFootProps; marker: Marker; scope: Scope }) {
-	const { session, conversation } = props.scope;
-	const { BuiltIn } = props.footer;
-	return useReplyHelpers(session, conversation) ? <ActiveLens {...props} /> : <BuiltIn {...props.footer} />;
-}
-
-function ActiveLens({ footer, marker, scope }: { footer: AnswerFootProps; marker: Marker; scope?: Scope }) {
+function ActiveLens({ footer, marker, scope }: { footer: AnswerFootProps; marker: Marker; scope?: Scope | undefined }) {
 	const { answer, BuiltIn } = footer;
 	const results = useHeld(Insights, scope ? { session: scope.session } : undefined, recent);
 	const hit =

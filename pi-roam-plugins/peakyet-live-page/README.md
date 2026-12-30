@@ -2,6 +2,8 @@
 
 Previews HTML files of the peakyet project with their scripts and sibling files, and sends questions about a selected passage or area to the session's agent.
 
+In the Coordinator app, **Live page** in either composer opens a file picker for that session’s machine. Pick an HTML file inside the same peakyet folder allowed by the File pane. The preview is sandboxed as usual, and **Ask** sends to the exact session whose composer opened it, not the other chat. This does not grant any extra access to files or sessions.
+
 ## What it does
 
 - **Live page viewer**: in the File pane's "Show as" menu for `.html`/`.htm` files, shows the file with its scripts running (KaTeX, inline SVG labs, sliders) and the CSS/JS beside it loaded. It works only for files under `/home/chun/work/peakyet`.

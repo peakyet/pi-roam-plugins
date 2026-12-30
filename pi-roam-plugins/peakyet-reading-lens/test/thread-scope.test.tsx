@@ -1,5 +1,5 @@
-// Uses real Pi sessions, subagents, transcripts and composers in Chromium; only the Project marker and model are fixtures.
-// roam-test: plugins ../.test-fixtures/projects node_modules/@earendil-works/pi-roam/src/api/v1/testing/faux-model-provider
+// Uses real Pi sessions, subagents, transcripts and composers in Chromium; with a scripted model.
+// roam-test: plugins node_modules/@earendil-works/pi-roam/src/api/v1/testing/faux-model-provider
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import {
@@ -18,14 +18,12 @@ import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { SessionComposer, Transcript, TranscriptDock } from "@earendil-works/pi-roam/v1/web/transcript";
 import { waitFor } from "@testing-library/dom";
-import { Insights, SavedHighlights } from "peakyet-next-prompts/contract";
 import nextPromptsWeb from "../../peakyet-next-prompts/web.tsx";
 
 const main = "Fixed the export dialog.";
 const thread = "Fixed the rendering bug.";
 const detail = " The toolbar is available above the canvas and can be navigated with keyboard shortcuts.";
 const draft = "Add a regression test for this fix";
-const projectKind = "benv.projects.project" as KindName;
 const highlights = "peakyet-reading-lens";
 
 function model(provider: ProviderId) {
@@ -91,7 +89,7 @@ function marked() {
 	});
 }
 
-it("keeps helpers off in project threads and restores them in main chat and ordinary subagents", async () => {
+it("keeps both helpers available in ordinary subagents and main chat without Coordinator", async () => {
 	const page = await componentPage({ as: "owner", facets: [{ name: "peakyet.next-prompts", facet: nextPromptsWeb }] });
 	const child = await provider(page, [thread + detail]);
 	// The faux provider uses this prefix to return a scripted tool call rather than text.
@@ -99,21 +97,9 @@ it("keeps helpers off in project threads and restores them in main chat and ordi
 		code: `return await tools.pi__subagents__tools__spawn({ name: "Work", task: "Fix the bug", model: ${JSON.stringify(model(child))}, wait: true });`,
 	})}`;
 	const parent = await provider(page, [orchestration, main + detail]);
-	const project = await setup(page, parent, "Project session");
 	const ordinary = await setup(page, parent, "Ordinary session");
-	const makeProject = (workspace: SessionId | typeof page.team) =>
-		page.things.make({
-			kind: projectKind,
-			workspace,
-			name: "Project",
-			input: {},
-			by: { kind: "person", person: page.person },
-		});
-	await makeProject(project.session);
-	// A Project thing inherited from above is not an ordinary session's own Project.
-	await makeProject(page.team);
 
-	const show = async (where: typeof project, answer: string) => {
+	const show = async (where: typeof ordinary, answer: string) => {
 		page.render(<View {...where} />);
 		await waitFor(() => {
 			const host = document.querySelector("[data-coding-session]");
@@ -125,47 +111,10 @@ it("keeps helpers off in project threads and restores them in main chat and ordi
 		});
 	};
 
-	const showProjectThread = async () => {
-		// Record attempts to hold helper data, as well as transient portals and paints while scope resolves.
-		const registrations: string[] = [];
-		const hold = page.host.hold.bind(page.host);
-		page.host.hold = (...args) => {
-			const [{ name }] = args;
-			if (name === Insights.name || name === SavedHighlights.name) registrations.push(name);
-			return hold(...args);
-		};
-		const set = CSS.highlights.set;
-		CSS.highlights.set = (name, group) => {
-			registrations.push(name);
-			return set.call(CSS.highlights, name, group);
-		};
-		const portals = new MutationObserver((records) => {
-			for (const { addedNodes } of records)
-				for (const node of addedNodes)
-					if (node instanceof HTMLElement && node.matches("[data-next-prompts]")) registrations.push("chips");
-		});
-		portals.observe(document.body, { childList: true, subtree: true });
-		try {
-			await show(project, thread);
-			await page.loaded();
-			assert.deepEqual(registrations, []);
-			assert.deepEqual(marked(), []);
-			assert.equal(document.querySelector("[data-next-prompts]"), null);
-		} finally {
-			portals.disconnect();
-			CSS.highlights.set = set;
-			page.host.hold = hold;
-		}
-	};
-
-	await showProjectThread();
-	await show({ session: project.session, conversation: ROOT_MAIN }, main);
-	await page.screen.findByRole("button", { name: draft });
-	await waitFor(() => assert.deepEqual(marked(), [main]));
-
-	// Returning to the child removes the previous main chat's highlights and draft portal.
-	await showProjectThread();
 	await show(ordinary, thread);
 	await page.screen.findByRole("button", { name: draft });
 	await waitFor(() => assert.deepEqual(marked(), [thread]));
+	await show({ session: ordinary.session, conversation: ROOT_MAIN }, main);
+	await page.screen.findByRole("button", { name: draft });
+	await waitFor(() => assert.deepEqual(marked(), [main]));
 });

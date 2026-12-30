@@ -1,6 +1,0 @@
-{
-	"name": "benv.projects",
-	"version": "0.0.0",
-	"title": "Projects fixture",
-	"description": "Provides only the Projects thing marker for reply helper scope tests."
-}

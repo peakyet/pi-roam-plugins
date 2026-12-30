@@ -1,8 +1,8 @@
 import { Button, Notice } from "@earendil-works/elanor-react";
 import type { SessionId } from "@earendil-works/pi-roam/v1";
-import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import { ChevronRightIcon, useLinks, useWorkspace } from "@earendil-works/pi-roam/v1/web";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { useSessionDestination } from "./destinations.ts";
 import type { Draft, Task } from "./own.ts";
 import styles from "./schedule.module.css";
 
@@ -56,13 +56,17 @@ export function FormBlock({ title, children }: { title: string; children: ReactN
 
 export function OpenSession({ session, children }: { session: SessionId; children: ReactNode }) {
 	const links = useLinks();
+	const destination = useSessionDestination(session);
 	return (
 		<Button
 			className={styles.destination}
 			hierarchy="tertiary"
 			density="compact"
 			iconEnd={<ChevronRightIcon />}
-			onClick={() => links.open({ kind: "workspace", workspace: session }, { kind: "app", app: CodingApp })}
+			disabled={destination === undefined}
+			onClick={() => {
+				if (destination) links.open({ kind: "workspace", workspace: session }, destination);
+			}}
 		>
 			{children}
 		</Button>

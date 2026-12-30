@@ -1,21 +1,27 @@
+import { Button } from "@earendil-works/elanor-react";
 // The plugin's page facet: a "Live page" viewer for HTML files of the project (scripts and sibling files run in an
 // isolated sandboxed frame), and the wiring that sends a question from that frame to the session's agent.
 
-import type { Context, WorkspaceId } from "@earendil-works/pi-roam/v1";
+import type { Context, SessionId, ViewId, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { defineFacet, Translations, withAbortSignal } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
-import { useAction, useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { Files } from "@earendil-works/pi-roam/v1/files";
+import { SheetFrame, useAction, useHeld, useMessages, useSheet } from "@earendil-works/pi-roam/v1/web";
 import {
+	FilePicker,
 	type FileViewer,
 	type FileViewerProps,
 	fileViewer,
 	type ViewedFile,
 	type ViewerStatus,
 } from "@earendil-works/pi-roam/v1/web/files";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useDrawingApp } from "@earendil-works/pi-roam/v1/web/kit";
+import { useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
+import { type ComposerButtonProps, composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { LivePage } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { BRIDGE_SOURCE, inProject } from "./own.ts";
+import { BRIDGE_SOURCE, inProject, PROJECT_ROOT } from "./own.ts";
 import { fitPane } from "./pane.ts";
 import { livePagePlugin } from "./plugin.ts";
 import { connectReader } from "./reader-store.ts";
@@ -32,7 +38,95 @@ export const LIVE_VIEWER: FileViewer = {
 export default defineFacet((_host, self) => {
 	fileViewer(self, LIVE_VIEWER);
 	self.contribute(Translations, messages.translations);
+	composerPart(self, { slot: "controls", part: livePagePlugin.id("open"), component: CoordinatorLivePage });
 });
+
+const COORDINATOR = "badlogic.coordinator.app" as ViewId;
+const OPEN = "peakyet-live-page";
+const LOCATION = ["location"] as const;
+type PreviewFile = Pick<ViewedFile, "name" | "path" | "page">;
+
+function CoordinatorLivePage({ where }: ComposerButtonProps) {
+	// The coordinator's main view doesn't have a Coding file pane. Keep the chooser in the exact composer's session.
+	const app = useDrawingApp();
+	return app === COORDINATOR && where.session ? <SessionLivePage key={where.session} session={where.session} /> : null;
+}
+
+function SessionLivePage({ session }: { session: SessionId }) {
+	const { t } = useMessages(messages);
+	const { open, close, isOpen } = useSheet();
+	const agent = useSessionAgent(session, LOCATION);
+	const machine = agent.kind === "ready" ? agent.held.data.location?.machine : undefined;
+	const [path, setPath] = useState<string>();
+	if (machine === undefined) return null;
+	return (
+		<>
+			<Button
+				density="compact"
+				hierarchy="tertiary"
+				onClick={() => {
+					setPath(undefined);
+					open(OPEN);
+				}}
+			>
+				{t("viewerTitle")}
+			</Button>
+			{isOpen(OPEN) && (
+				<SheetFrame title={t("viewerTitle")} onClose={close}>
+					{path === undefined ? (
+						<FilePicker
+							machine={machine}
+							workspace={session}
+							start={PROJECT_ROOT}
+							frame="inline"
+							onPick={setPath}
+							onClose={close}
+						/>
+					) : (
+						<>
+							<Button density="compact" hierarchy="tertiary" onClick={() => setPath(undefined)}>
+								{t("pickAnother")}
+							</Button>
+							{inProject(path) && /\.html?$/iu.test(path) ? (
+								<PickedPreview
+									key={JSON.stringify([machine, path])}
+									workspace={session}
+									machine={machine}
+									path={path}
+								/>
+							) : (
+								<p role="alert">{t("restrictedHtml")}</p>
+							)}
+						</>
+					)}
+				</SheetFrame>
+			)}
+		</>
+	);
+}
+
+function PickedPreview({ workspace, machine, path }: Where & { path: string }) {
+	const { t } = useMessages(messages);
+	const held = useHeld(Files, { workspace, machine }, NO_READ);
+	const files = held.kind === "ready" ? held.held.plain : undefined;
+	const file = useMemo<PreviewFile | undefined>(
+		() =>
+			files && {
+				name: path.split(/[\\/]/u).at(-1) ?? path,
+				path,
+				page: async (ctx) => (await files.page({ path }, ctx)).url,
+			},
+		[files, path],
+	);
+	const [status, setStatus] = useState<ViewerStatus>({ kind: "loading" });
+	return (
+		<>
+			{file && <LiveFrame file={file} onStatus={setStatus} />}
+			{held.kind === "failed" || held.kind === "unavailable" ? <p role="alert">{t("noPageAddress")}</p> : null}
+			{status.kind === "failed" && <p role="alert">{status.text}</p>}
+		</>
+	);
+}
 
 /** Where the file shows: its workspace (the session) and machine, read from the page address Files signs. */
 type Where = { readonly workspace: WorkspaceId; readonly machine: MachineId };
@@ -69,7 +163,7 @@ function LivePageView({ file, onStatus }: FileViewerProps) {
 }
 
 /** The live frame of HTML file `file` and the question flow around it. */
-function LiveFrame({ file, onStatus }: FileViewerProps) {
+function LiveFrame({ file, onStatus }: { file: PreviewFile; onStatus: (status: ViewerStatus) => void }) {
 	const { t } = useMessages(messages);
 	const report = useEffectEvent((status: ViewerStatus) => onStatus(status));
 	const reportNoAddress = useEffectEvent(() => report({ kind: "failed", text: t("noPageAddress") }));
@@ -77,7 +171,7 @@ function LiveFrame({ file, onStatus }: FileViewerProps) {
 	// 1. The page address Files signs carries the workspace (session) and machine this file shows at.
 	const pageAction = useAction();
 	const askPage = useEffectEvent(pageAction.overlap);
-	const [page, setPage] = useState<{ readonly file: ViewedFile; readonly where: Where }>();
+	const [page, setPage] = useState<{ readonly file: PreviewFile; readonly where: Where }>();
 	useEffect(() => {
 		const abort = new AbortController();
 		let live = true;

@@ -12,9 +12,9 @@ One set of personal settings applies across your sessions. The helper does not c
 
 The helper analyzes replies to the configured person and to owner-authorized Schedule jobs (`peakyet.schedule`). Both count toward Q&A history. Recurring jobs can incur a helper model call on each run.
 
-Next Prompts is hidden inside Projects threads. The main project chat still shows suggestions, and its helper runs automatically for eligible thread completions; there is no separate switch. A registered thread's Pi-generated successful completion must start and be the only input of a completed main-chat run in a session that directly holds a live, readable **Projects** thing (`benv.projects.project`). Non-project sessions, ordinary messages between agents, failures and stops, and completions mixed into another input don't qualify.
+With the optional Coordinator plugin, Next Prompts and Reading Lens are available in the coordinator’s chat and delegated thread sessions. The existing personal and Schedule eligibility rules apply in both. In the coordinator’s own main chat, a trusted Coordinator report with an `answered` outcome can also trigger shared analysis when it starts and is the only input in a completed run. Failed, stopped, missed or mixed-input reports do not qualify.
 
-For this trigger the helper sends only the cleaned final main-chat answer, regardless of the Q&A history setting. It never sends the thread report, thread transcript, or prior Q&A for this path, though the main answer itself can repeat details. This path does not add pairs to Q&A history. Each eligible answer can incur one extra request, with no automatic retries and the usual provider permissions. Choose **Your settings → Conversation helper → Local rules only** to turn off all extra helper calls.
+For this report trigger the helper sends only the cleaned final coordinator answer, regardless of the Q&A history setting. It does not send the report, thread transcript, or prior Q&A, although the final answer can repeat details. The trigger adds no Q&A pair. Each eligible answer can incur one extra request with no automatic retries and the usual provider permissions. **Local rules only** disables all extra helper calls.
 
 **Q&A history** offers Answer only, Current Q&A, 2, 4 or 8 recent pairs, and Whole conversation. Bounded windows read at most 256 previous entries, stop at conversation/compaction or other sender boundaries, and shorten older pairs. The current question has up to 800 characters and the answer up to 80 sentences / 6,000 characters. Earlier pairs have at most 500 + 1,100 characters each.
 
@@ -32,7 +32,7 @@ The last 20 results are in memory per session worker and visible under session R
 
 ### Whole conversation: direct replies
 
-The worker selects framing by API, not model name. All cleaned Q&A records remain user data, oldest first, never instructions. Only direct personal **Whole conversation** calls use the special framing below. Other history modes, Schedule triggers and answer-only project updates retain one user text. Reading Lens consumes the same result.
+The worker selects framing by API, not model name. All cleaned Q&A records remain user data, oldest first, never instructions. Only direct personal **Whole conversation** calls use the special framing below. Other history modes, Schedule triggers and answer-only Coordinator replies retain one user text. Reading Lens consumes the same result.
 
 | Pi API | Request observed with mocked transport | Cache behavior and limits |
 | --- | --- | --- |

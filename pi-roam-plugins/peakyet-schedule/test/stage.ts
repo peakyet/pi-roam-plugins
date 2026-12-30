@@ -26,6 +26,7 @@ export function stage({ nodeModules = true }: { nodeModules?: boolean } = {}) {
 			"session.tsx",
 			"task-row.tsx",
 			"create.tsx",
+			"destinations.ts",
 			"schedule.module.css",
 			"README.md",
 			"test",

@@ -2,11 +2,9 @@
 
 ## Unreleased
 
-Hide reply helpers in Projects threads without changing the main project chat or ordinary conversations.
+Support the coordinator’s chat and delegated sessions. Analyze eligible Coordinator report replies using only the cleaned final answer; remove the obsolete Projects integration.
 
 Include Schedule turns in shared model analysis and Q&A history for Next Prompts and Reading Lens.
-
-Analyze eligible main-chat answers to successful thread completions automatically in Projects sessions, with no per-project switch. Send the cleaned main answer only, not the thread's report or Q&A history. Local rules only still disables extra calls.
 
 ## [0.6.0]
 

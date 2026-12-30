@@ -9,7 +9,8 @@ export const Model = union([
 	obj({ provider: str({ min: 1, max: 200 }), id: str({ min: 1, max: 200 }) }),
 ]);
 export const ALL = -2;
-export const History = oneOf(ALL, -1, 0, 2, 4, 8);
+export const ANSWER_ONLY = -1;
+export const History = oneOf(ALL, ANSWER_ONLY, 0, 2, 4, 8);
 export const Config = obj({ model: Model, history: History });
 export type Config = Static<typeof Config>;
 export const defaults: Config = { model: { provider: account, id: "deepseek-flash" }, history: 2 };

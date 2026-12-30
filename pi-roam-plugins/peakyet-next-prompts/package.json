@@ -28,8 +28,7 @@
 	},
 	"exports": {
 		"./contract": "./contract.ts",
-		"./analysis": "./analysis.ts",
-		"./web-scope": "./web-scope.ts"
+		"./analysis": "./analysis.ts"
 	},
 	"files": [
 		"*.ts",

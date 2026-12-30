@@ -3,13 +3,13 @@ import { INPUT_ENTRY, inputAuthor, saidParts } from "@earendil-works/pi-roam/v1/
 import type { Cursor, EntryId, EntryRecord, RunEndApi } from "@earendil-works/pi-roam/v1/worker";
 import { cleanText, labeled, sentences } from "./analysis.ts";
 import { person } from "./personal.ts";
-import { ALL, type Config } from "./settings.ts";
+import { ALL, ANSWER_ONLY, type Config } from "./settings.ts";
 
 export type Packing = "jsonl" | "messages" | "blocks";
 export type Payload = string | string[] | { blocks: { type: "text"; text: string }[] };
 
 // Select by the actual adapter, not model/provider names. Only personal Whole
-// turns append complete pairs. Schedule and project triggers keep their framing.
+// turns append complete pairs. Schedule and Coordinator triggers keep their framing.
 export function packingFor(history: Config["history"], api: string, first: EntryRecord | undefined): Packing {
 	if (history !== ALL || inputAuthor(first)?.kind !== "person") return "jsonl";
 	if (api === "openai-responses") return "messages";
@@ -164,6 +164,6 @@ export function payload(history: Config["history"], prior: Pair[], current: Pair
 					return serialize({ q: q.slice(0, 500), a: brief });
 				})
 			: [];
-	records.push(serialize(history === -1 ? { a: current.a } : current));
+	records.push(serialize(history === ANSWER_ONLY ? { a: current.a } : current));
 	return records.join("\n");
 }

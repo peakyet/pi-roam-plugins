@@ -10,7 +10,6 @@ import { type Insight, Insights } from "./contract.ts";
 import { extension } from "./plugin.ts";
 import { latest, suggest } from "./prompts.ts";
 import { registerSettings } from "./settings-view.tsx";
-import { useReplyHelpers } from "./web-scope.ts";
 
 export default defineFacet((_host, self) => {
 	registerSettings(self);
@@ -20,7 +19,12 @@ function NextPrompts({ where, ...actions }: ComposerButtonProps) {
 	const { session, conversation } = where;
 	if (!session || !conversation) return null;
 	return (
-		<ScopedPrompts key={`${session}/${conversation}`} session={session} conversation={conversation} {...actions} />
+		<ConversationPrompts
+			key={`${session}/${conversation}`}
+			session={session}
+			conversation={conversation}
+			{...actions}
+		/>
 	);
 }
 
@@ -28,15 +32,11 @@ type ScopedProps = Pick<ComposerButtonProps, "insert" | "focus"> & {
 	readonly session: NonNullable<ComposerButtonProps["where"]["session"]>;
 	readonly conversation: NonNullable<ComposerButtonProps["where"]["conversation"]>;
 };
-function ScopedPrompts(props: ScopedProps) {
-	return useReplyHelpers(props.session, props.conversation) ? <ConversationPrompts {...props} /> : null;
-}
-
 const read = ["view"] as const;
 function ConversationPrompts({ session, conversation, insert, focus }: ScopedProps) {
 	const hold = useHeld(AgentConversation, { session, conversation }, read);
 	const answer = latest(hold.kind === "ready" ? hold.held.data.view : undefined);
-	const results = useHeld(Insights, { session }, recent);
+	const results = useHeld(Insights, answer?.text ? { session } : undefined, recent);
 	if (!answer?.text) return null;
 	const insight =
 		results.kind === "ready"

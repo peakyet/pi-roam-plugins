@@ -12,6 +12,6 @@ Switch **Reading Lens** on or off in Plugins. Reading Lens never calls a model i
 
 The helper’s [endpoint-specific request packing](../peakyet-next-prompts/README.md#whole-conversation-direct-replies) applies to highlights and drafts together. Lens reads the shared result and its status, not the provider request. Saved highlights use the original reply’s sentence positions and history mode. Local rules need no inference; eligible project-completion analysis uses only the cleaned main-chat answer.
 
-Reading Lens is hidden inside Projects threads. It still marks eligible replies in the main project chat and in ordinary sessions. Hover a recent answer’s time to see the helper status, even if it suggested no drafts.
+Reading Lens marks replies in the coordinator’s chat, delegated threads, and ordinary sessions. Coordinator is optional. Hover a recent answer’s time to see the helper status, even if it suggested no drafts.
 
 Development: keep `peakyet-next-prompts/` alongside this directory for its contracts and shared conversation scope. Run `npm ci --ignore-scripts`, `npm run check`, `npm test`, `npm run test:page` (Chrome/Chromium). Rerun `npm ci --ignore-scripts` here after changing the sibling package so its packed local copy is up to date. Then use **Apply** on the Plugins page.

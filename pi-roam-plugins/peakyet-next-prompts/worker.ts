@@ -13,13 +13,13 @@ import { HeldThings, SessionHarness, SessionSettings, thingHarness } from "@eare
 import { ModelProviderCode } from "@earendil-works/pi-roam/v1/worker/providers";
 import { assess, instructions, turnInstructions } from "./analysis.ts";
 import { type Insight, Insights } from "./contract.ts";
+import { answeredReport, coordinatorAnswer, isCoordinatorChat } from "./coordinator-turn.ts";
 import { Definitions } from "./definitions.ts";
 import { HighlightStore, serveHighlights } from "./highlight-store.ts";
 import { finalText, fitCurrent, packingFor, payload, previous, question } from "./history.ts";
 import { completionBudget, request, resolveModel, sourceLabel } from "./inference.ts";
 import { extension } from "./plugin.ts";
-import { PROJECT_HISTORY, projectAnswer, projectCompletion } from "./project-turn.ts";
-import { ALL, modelKey, Options, target } from "./settings.ts";
+import { ALL, ANSWER_ONLY, modelKey, Options, target } from "./settings.ts";
 
 const Results = extension.registry<Insight[], Insight[]>("results", { version: 2 });
 export default defineFacet((host) => {
@@ -93,23 +93,31 @@ export default defineFacet((host) => {
 						try {
 							const first = await api.entry(end.first, ctx);
 							const q = question(first, config.history === ALL);
-							const stillProject = () => {
+							const completion = q === undefined;
+							if (completion && !answeredReport(first, api.conversationId)) return;
+							const stillCoordinator = () => {
 								const now = settings.value;
-								if (!now?.known || now.ended || open.closing || harness.value !== open) return false;
+								if (
+									!now?.known ||
+									now.ended ||
+									now.main !== conversation ||
+									open.closing ||
+									harness.value !== open
+								)
+									return false;
 								// Follow-chat can change providers without changing the helper settings.
 								const current = target(config.model, now.conversations.get(conversation)?.model ?? now.model);
 								return (
 									current?.provider === choice.provider &&
 									current.id === choice.id &&
-									projectCompletion(first, api.conversationId, session, now, holding.value)
+									isCoordinatorChat(holding.value, session)
 								);
 							};
-							const completion = q === undefined;
-							const history = completion ? PROJECT_HISTORY : config.history;
+							const history = completion ? ANSWER_ONLY : config.history;
 							const whole = history === ALL;
 							stage = "reading reply";
 							const final = completion
-								? await projectAnswer(api, end.first, end.answer, stillProject, ctx)
+								? await coordinatorAnswer(api, end.first, end.answer, stillCoordinator, ctx)
 								: finalText(await api.entry(end.answer, ctx), whole);
 							// Recheck after awaited transcript reads before synchronously reserving the result slot.
 							if (!final || signal.aborted || recent.value.some((r) => r.entry === end.answer)) return;
@@ -162,11 +170,11 @@ export default defineFacet((host) => {
 							stage = "reading Q&A history";
 							const prior = await previous(api, end.first, history, ctx, budget, packing);
 							signal.throwIfAborted();
+							if (completion && !stillCoordinator()) {
+								failure = "coordinator scope changed";
+								return;
+							}
 							if (completion) {
-								if (!stillProject()) {
-									failure = "project unavailable in this session";
-									return;
-								}
 								if (held.ref.state.value.kind !== "live" || !held.ref.granted.has("use")) {
 									failure = "provider unavailable in this session";
 									return;

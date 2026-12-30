@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-Hide reply helpers in Projects threads without changing the main project chat or ordinary conversations.
+Show highlights in both the coordinator’s chat and delegated threads; remove the old Projects-only scope check.
 
 Keep live, saved and local highlights sparse. Limit short replies to one meaningful mark, cap visible text coverage and leave generic progress unmarked.
 
