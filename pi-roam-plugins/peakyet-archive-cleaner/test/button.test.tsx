@@ -74,7 +74,7 @@ it("deletes every archived session after one confirm", async () => {
 	assert.equal(document.querySelector("[data-archive-cleaner-note]"), null, "no message is shown after deleting");
 });
 
-it("leaves archived projects and other archived places alone", async () => {
+it("cleans up a session in a live project but leaves an archived project alone", async () => {
 	const page = await componentPage({ as: "owner" });
 	const project = await page.things.makeWorkspace({
 		kind: Project.name,
@@ -83,15 +83,22 @@ it("leaves archived projects and other archived places alone", async () => {
 		input: { folder: "/tmp" },
 		by: { kind: "manual" },
 	});
+	const liveProject = await page.things.makeWorkspace({
+		kind: Project.name,
+		workspace: page.pi,
+		name: "Live project",
+		input: { folder: "/tmp" },
+		by: { kind: "manual" },
+	});
 	const session = await page.things.makeWorkspace({
 		kind: SessionWorkspace.name,
-		workspace: page.pi,
+		workspace: liveProject,
 		name: "Old thread",
 		input: {},
 		by: { kind: "manual" },
 	});
 	await page.things.setArchived({ parent: page.pi, workspace: project, archived: true });
-	await page.things.setArchived({ parent: page.pi, workspace: session, archived: true });
+	await page.things.setArchived({ parent: liveProject, workspace: session, archived: true });
 	page.render(<RailHarness root={page.pi} />);
 	const button = await page.screen.findByRole("button", { name: "Delete all archived sessions" });
 	const fold = button.closest("[data-coding-archive-fold]");

@@ -1,6 +1,0 @@
-<!doctype html><h1>Fixture page</h1><p>Use Coordinator preview here.</p><script>
-addEventListener('message', (e) => {
-  if (e.data === 'test-live-question') parent.postMessage({source:'peakyet-live-page',kind:'ask',ask:{askKind:'text',question:'Explain this fixture',quote:'Fixture page',title:'Fixture',section:'',snapshot:''}}, '*');
-});
-parent.postMessage('peakyet-fixture-ready', '*');
-</script>

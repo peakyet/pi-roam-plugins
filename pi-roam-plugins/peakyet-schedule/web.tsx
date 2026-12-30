@@ -1,5 +1,6 @@
 import { Button, IconButton } from "@earendil-works/elanor-react";
 import { defineFacet, Me, PI_WORKSPACE, sessionOf, Translations, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	type AppProps,
@@ -25,7 +26,6 @@ import {
 	useSessionSide,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { Board } from "./board.tsx";
-import { coordinatorApp, useScheduleDestination } from "./destinations.ts";
 import { schedulePlugin } from "./plugin.ts";
 import styles from "./schedule.module.css";
 import { SessionSchedule } from "./session.tsx";
@@ -46,6 +46,7 @@ function routeFor(start: Mode): RouteShape<Mode> {
 }
 const appRoute = routeFor("all");
 const tabRoute = routeFor("session");
+const coding = { kind: "app", app: CodingApp } as const;
 const manager = (mode: Mode) => ({ kind: "app", app: ManagerApp, piece: appRoute.format(mode) }) as const;
 
 export default defineFacet((_host, self) => {
@@ -149,10 +150,8 @@ function Tab({ session, route }: SidePartProps<Mode>) {
 function App({ route, path, focus }: AppProps<Mode>) {
 	const links = useLinks();
 	const place = path.at(-1);
-	const destination = useScheduleDestination();
 	const session = place?.kind === SessionWorkspace.name ? sessionOf(place.workspace) : undefined;
 	const target = focus ?? { kind: "workspace", workspace: place?.workspace ?? PI_WORKSPACE };
-	const back = destination((session ? path.at(-2) : place)?.kind);
 	const mode = route.value === "session" && !session ? "all" : route.value;
 	return (
 		<>
@@ -161,12 +160,8 @@ function App({ route, path, focus }: AppProps<Mode>) {
 				mode={mode}
 				select={session ? route.go : undefined}
 				back={
-					<Button hierarchy="tertiary" iconStart={<ChevronLeftIcon />} onClick={() => links.open(target, back)}>
-						{session && target.kind === "workspace"
-							? "Back to Chat"
-							: back.app === coordinatorApp
-								? "Back to Coordinator"
-								: "Back to Coding"}
+					<Button hierarchy="tertiary" iconStart={<ChevronLeftIcon />} onClick={() => links.open(target, coding)}>
+						{session && target.kind === "workspace" ? "Back to Chat" : "Back to Coding"}
 					</Button>
 				}
 			>

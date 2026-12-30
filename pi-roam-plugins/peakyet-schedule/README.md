@@ -2,8 +2,6 @@
 
 Pi owners: press the clock by Send to open **Schedule** as a native view of the current session. Select **This session** to create or manage your tasks there, or **All schedules** to see your tasks across sessions without opening another tab. Use Pi’s **Chat** tab to return to the conversation; a draft stays in Schedule while its tab is open. On a narrow screen Pi shows one view at a time; on desktop Pi can dock Schedule beside Chat. Pi’s tab bar and history handle closing, reopening, and linking to the Schedule view.
 
-With Coordinator installed, the clock targets whichever composer you opened it from: the coordinator’s own chat or a delegated thread. The manager opens that session in Coordinator (or falls back to Coding if Coordinator isn’t available). Scheduling still requires the usual owner and session permissions.
-
 Choose a prompt and a future time in your browser’s timezone. Choose once or a fixed interval (1, 24 or 168 hours; local hour may shift with daylight saving). Existing sessions keep their current model and inference effort, which you can change in the conversation. Press **Refresh** to check status. You can pause, resume or delete your own tasks. There can be up to 100 tasks per owner per session, including completed tasks.
 
 ## Schedule manager

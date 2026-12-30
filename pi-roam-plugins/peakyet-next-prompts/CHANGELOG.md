@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-Support the coordinator’s chat and delegated sessions. Analyze eligible Coordinator report replies using only the cleaned final answer; remove the obsolete Projects integration.
+Remove the obsolete Projects integration.
 
 Include Schedule turns in shared model analysis and Q&A history for Next Prompts and Reading Lens.
 

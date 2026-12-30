@@ -49,11 +49,4 @@ npm run test:page
 
 `npm test` runs the Node tests; `npm run test:page` runs the browser tests, which need Chrome or Chromium (`CHROMIUM_BIN` names one it does not find by itself). `npm run check` runs the type check, Biome and `pi-roam plugin check`.
 
-For a browser regression run against a real Coordinator 0.2.x package, install Reading Lens’s dev dependencies as above, then run this from the repository root. The runner uses a disposable Pi and an isolated preview directory; it does not install anything into your Pi.
-
-```sh
-COORDINATOR_DIR=/path/to/coordinator/package CHROMIUM_BIN=/path/to/chromium \
-  node pi-roam-plugins/.test-fixtures/coordinator/run.ts
-```
-
 These plugins target Pi Roam 1.12; the helper's use of the worker definition protocol should be rechecked after upgrading Pi Roam.

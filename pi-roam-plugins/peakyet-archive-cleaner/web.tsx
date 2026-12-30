@@ -5,9 +5,9 @@
 // are put beside the fold's chevron through a portal into the fold line's end (`[data-coding-archive-fold]`'s last
 // child).
 // Pressed, the trash button loads every page of the archive list (`useArchived`), waits for each live parent's hold to
-// say whether the reader has Move there, then asks once in a `ConfirmSheet`; the sheet's own call removes each archived
-// session through its parent's `removeWorkspace` and shows any refusal itself. Only sessions are removed here (never
-// archived projects or other places); a session whose parent gives no Move is left archived and said so in the confirm.
+// resolve and checks the parent kinds are still installed, then asks once in a `ConfirmSheet`. The sheet removes
+// each archived session through its parent's `removeWorkspace` and shows any refusal itself. Archived projects and
+// other places are never removed; sessions the reader can't move or whose parent kind is unavailable stay archived.
 //
 // The eraser holds `Leftovers` (This device's uploads and scratch folders no workspace has now: the Pi's owners only)
 // and scans it once; while any is found it shows beside the trash, and its confirm removes them all through the same
@@ -18,8 +18,8 @@ import {
 	type Context,
 	defineFacet,
 	formatBytes,
+	ThingKindsView,
 	Translations,
-	type ViewId,
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
@@ -34,24 +34,20 @@ import {
 	useHeld,
 	useHeldEach,
 	useMessages,
-	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
 import { CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
-import { useDrawingApp } from "@earendil-works/pi-roam/v1/web/kit";
-import { type ComposerButtonProps, composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { archiveJobs } from "./archive-jobs.ts";
 import styles from "./button.module.css";
 import { messages } from "./messages.ts";
 import { type LeftoverScan, Leftovers } from "./own.ts";
 import { archiveCleanerPlugin } from "./plugin.ts";
 
 /** The archive list's screen: one of the page's own, so its hold serves every visit and the rail's Archive fold is apart. */
-const COORDINATOR_APP = "badlogic.coordinator.app" as ViewId;
-const COORDINATOR_KIND = "badlogic.coordinator.workspace";
-const INFO = ["info"] as const;
-const ACTIVITY = ["activity"] as const;
 const SCREEN = { screen: archiveCleanerPlugin.id("archived") } as const;
+const INFO = ["info"] as const;
+const KINDS = ["workspaceKinds"] as const;
 
 /** The Archive fold line's dom attribute, from the coding plugin's `FoldLine` (`data-coding-archive-fold`). */
 const FOLD = "[data-coding-archive-fold]";
@@ -61,11 +57,6 @@ export default defineFacet((_host, self) => {
 		{ slot: "body", part: archiveCleanerPlugin.id("section"), order: 91, component: ArchiveCleanerButton },
 	]);
 	self.contribute(Translations, messages.translations);
-	composerPart(self, {
-		slot: "controls",
-		part: archiveCleanerPlugin.id("thread-cleaner"),
-		component: CoordinatorCleaner,
-	});
 });
 
 /** Where the button's sweep stands: idle, loading the rest of the archive list, or asking to delete. */
@@ -132,82 +123,29 @@ function useLeftovers() {
 	};
 }
 
-/** The Coordinator's own composer is the entry point; a thread only has its normal Coding controls. */
-function CoordinatorCleaner({ where }: ComposerButtonProps) {
-	const enabled = useDrawingApp() === COORDINATOR_APP;
-	const session = useWorkspace(enabled ? where.session : undefined, INFO);
-	const parent = useWorkspace(
-		session.kind === "ready" ? (session.held.data.info.parent ?? undefined) : undefined,
-		INFO,
-	);
-	const workspace =
-		parent.kind === "ready" && parent.held.data.info.kind === COORDINATOR_KIND && parent.held.can.move
-			? parent.held.data.info.workspace
-			: undefined;
-	const owner = useWorkspace(workspace, ACTIVITY);
-	return workspace !== undefined &&
-		owner.kind === "ready" &&
-		owner.held.data.activity.summary?.session === where.session ? (
-		<DeleteArchived root={workspace} threadsOnly />
-	) : null;
-}
-
-/** The existing Coding Archive also protects a Coordinator's own chat from a bulk deletion. */
-function DeleteArchived({
-	root,
-	threadsOnly = false,
-	portalTo,
-}: {
-	root: WorkspaceId;
-	threadsOnly?: boolean;
-	portalTo?: HTMLElement;
-}) {
+/** The Archive fold's trash button: delete every archived session the reader may delete, after one confirm. */
+export function ArchiveCleanerButton({ root }: { readonly root: WorkspaceId }) {
 	const { t } = useMessages(messages);
+	const leftovers = useLeftovers();
 	const archived = useArchived(root, SCREEN);
 	const ready = archived.kind === "ready" ? archived : undefined;
 	const rows = ready?.rows;
-	const sessions = useMemo(
-		() => (rows ?? []).filter((row) => row.kind === SessionWorkspace.name && (!threadsOnly || row.parent === root)),
-		[rows, root, threadsOnly],
-	);
+	const sessions = useMemo(() => (rows ?? []).filter((row) => row.kind === SessionWorkspace.name), [rows]);
 	const parents = useMemo(() => [...new Set(sessions.map((row) => row.parent))], [sessions]);
 	const params = useMemo(() => parents.map((workspace) => ({ workspace })), [parents]);
 	const holds = useHeldEach(Workspace, params, INFO);
-	const coordinated = useMemo(
-		() =>
-			params.filter((_, index) => {
-				const hold = holds[index];
-				return hold?.kind === "ready" && hold.held.data.info.kind === COORDINATOR_KIND;
-			}),
-		[holds, params],
+	const kinds = useHeld(ThingKindsView, sessions.length > 0 ? {} : undefined, KINDS);
+	const registered = kinds.kind === "ready" ? kinds.held.data.workspaceKinds : undefined;
+	const { jobs, blocked } = useMemo(
+		() => archiveJobs(sessions, parents, holds, registered),
+		[sessions, parents, holds, registered],
 	);
-	const activities = useHeldEach(Workspace, coordinated, ACTIVITY);
-	const jobs = useMemo(() => {
-		const owned = new Map(
-			coordinated.map(({ workspace }, i) => {
-				const activity = activities[i];
-				return [workspace, activity?.kind === "ready" ? activity.held.data.activity.summary?.session : undefined];
-			}),
-		);
-		const moves = new Map(
-			parents.map((workspace, i) => {
-				const hold = holds[i];
-				return [workspace, hold?.kind === "ready" ? hold.held.can.move : undefined];
-			}),
-		);
-		return sessions.flatMap((row) => {
-			const own = owned.get(row.parent);
-			// Unknown ownership is not permission to delete; the recorded owner stays protected even if it was archived.
-			if (owned.has(row.parent) && (typeof own !== "string" || own === "" || own === row.workspace)) return [];
-			const move = moves.get(row.parent);
-			return move === undefined ? [] : [{ workspace: row.workspace, move }];
-		});
-	}, [sessions, parents, holds, coordinated, activities]);
-	const waitingOnRoles = [...holds, ...activities].some((hold) => hold.kind === "loading");
+	const checkingParents = kinds.kind === "loading" || holds.some((hold) => hold.kind === "loading");
 	const [phase, setPhase] = useState<Phase>("idle");
 	const [moreBusy, setMoreBusy] = useState(false);
 	const [note, setNote] = useState<string | undefined>(undefined);
 	const loader = useAction();
+	const end = useFoldEnd();
 
 	// While loading: pull every remaining page of the archive list, wait for the parents' holds, then ask once.
 	useEffect(() => {
@@ -222,44 +160,64 @@ function DeleteArchived({
 			})();
 			return;
 		}
-		if (waitingOnRoles) return;
+		if (checkingParents) return;
 		if (jobs.length === 0) {
 			setNote(t("nothing"));
 			setPhase("idle");
 			return;
 		}
 		setPhase("asking");
-	}, [phase, ready, moreBusy, waitingOnRoles, jobs, loader, t]);
+	}, [phase, ready, moreBusy, checkingParents, jobs, loader, t]);
 
-	const blocked = sessions.length - jobs.length;
 	const removeAll = async (ctx: Context) => {
 		for (const job of jobs) await job.move.removeWorkspace({ workspace: job.workspace }, ctx);
 	};
 	// Nothing archived here: no button (as an archived row has its Delete only when it exists).
 	const shown = ready !== undefined && (sessions.length > 0 || ready.moreAfter);
 
-	const button = shown && (
-		<IconButton
-			aria-label={t(threadsOnly ? "deleteThreads" : "deleteAll")}
-			aria-busy={phase === "loading"}
-			className={threadsOnly ? undefined : styles.clear}
-			data-archive-cleaner-button=""
-			density="compact"
-			disabled={phase === "loading"}
-			hierarchy="tertiary"
-			style={threadsOnly ? undefined : { order: -1 }}
-			onClick={() => {
-				setNote(undefined);
-				setPhase("loading");
-			}}
-		>
-			<DeleteIcon />
-		</IconButton>
-	);
 	return (
 		<>
-			{portalTo ? createPortal(button, portalTo) : button}
+			{end !== null &&
+				createPortal(
+					<>
+						{leftovers.visible && (
+							<IconButton
+								aria-label={t("cleanLeftovers")}
+								className={styles.clear}
+								data-archive-cleaner-leftovers=""
+								density="compact"
+								hierarchy="tertiary"
+								// Before the trash button and the fold's chevron (both appended after it).
+								style={{ order: -2 }}
+								onClick={leftovers.ask}
+							>
+								<InkEraserIcon />
+							</IconButton>
+						)}
+						{shown && (
+							<IconButton
+								aria-label={t("deleteAll")}
+								aria-busy={phase === "loading"}
+								className={styles.clear}
+								data-archive-cleaner-button=""
+								density="compact"
+								disabled={phase === "loading"}
+								hierarchy="tertiary"
+								// Before the fold's chevron (the DOM node is appended after it).
+								style={{ order: -1 }}
+								onClick={() => {
+									setNote(undefined);
+									setPhase("loading");
+								}}
+							>
+								<DeleteIcon />
+							</IconButton>
+						)}
+					</>,
+					end,
+				)}
 			{note !== undefined && <Text data-archive-cleaner-note="">{note}</Text>}
+			{leftovers.note !== undefined && <Text data-archive-cleaner-leftovers-note="">{leftovers.note}</Text>}
 			{loader.error !== undefined && <ErrorLine text={loader.error} />}
 			{phase === "asking" && (
 				<ConfirmSheet
@@ -271,36 +229,6 @@ function DeleteArchived({
 					data={{ "data-archive-cleaner-confirm": "" }}
 				/>
 			)}
-		</>
-	);
-}
-
-/** Keep Coding's Archive entry points and owner-only machine cleanup. */
-export function ArchiveCleanerButton({ root }: { readonly root: WorkspaceId }) {
-	const { t } = useMessages(messages);
-	const leftovers = useLeftovers();
-	const end = useFoldEnd();
-	return (
-		<>
-			{end !== null &&
-				createPortal(
-					leftovers.visible && (
-						<IconButton
-							aria-label={t("cleanLeftovers")}
-							className={styles.clear}
-							data-archive-cleaner-leftovers=""
-							density="compact"
-							hierarchy="tertiary"
-							style={{ order: -2 }}
-							onClick={leftovers.ask}
-						>
-							<InkEraserIcon />
-						</IconButton>
-					),
-					end,
-				)}
-			{end !== null && <DeleteArchived root={root} portalTo={end} />}
-			{leftovers.note !== undefined && <Text data-archive-cleaner-leftovers-note="">{leftovers.note}</Text>}
 			{leftovers.visible && leftovers.asking && leftovers.report !== undefined && (
 				<ConfirmSheet
 					title={t("leftoversTitle", leftovers.report.folders.length)}

@@ -9,7 +9,7 @@ export type Packing = "jsonl" | "messages" | "blocks";
 export type Payload = string | string[] | { blocks: { type: "text"; text: string }[] };
 
 // Select by the actual adapter, not model/provider names. Only personal Whole
-// turns append complete pairs. Schedule and Coordinator triggers keep their framing.
+// turns append complete pairs. Schedule triggers keep their framing.
 export function packingFor(history: Config["history"], api: string, first: EntryRecord | undefined): Packing {
 	if (history !== ALL || inputAuthor(first)?.kind !== "person") return "jsonl";
 	if (api === "openai-responses") return "messages";

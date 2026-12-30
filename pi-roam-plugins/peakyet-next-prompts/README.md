@@ -12,10 +12,6 @@ One set of personal settings applies across your sessions. The helper does not c
 
 The helper analyzes replies to the configured person and to owner-authorized Schedule jobs (`peakyet.schedule`). Both count toward Q&A history. Recurring jobs can incur a helper model call on each run.
 
-With the optional Coordinator plugin, Next Prompts and Reading Lens are available in the coordinator’s chat and delegated thread sessions. The existing personal and Schedule eligibility rules apply in both. In the coordinator’s own main chat, a trusted Coordinator report with an `answered` outcome can also trigger shared analysis when it starts and is the only input in a completed run. Failed, stopped, missed or mixed-input reports do not qualify.
-
-For this report trigger the helper sends only the cleaned final coordinator answer, regardless of the Q&A history setting. It does not send the report, thread transcript, or prior Q&A, although the final answer can repeat details. The trigger adds no Q&A pair. Each eligible answer can incur one extra request with no automatic retries and the usual provider permissions. **Local rules only** disables all extra helper calls.
-
 **Q&A history** offers Answer only, Current Q&A, 2, 4 or 8 recent pairs, and Whole conversation. Bounded windows read at most 256 previous entries, stop at conversation/compaction or other sender boundaries, and shorten older pairs. The current question has up to 800 characters and the answer up to 80 sentences / 6,000 characters. Earlier pairs have at most 500 + 1,100 characters each.
 
 **Whole conversation** is opt-in. It scans the same conversation’s available transcript, including personal exchanges before compaction, without the normal per-turn or page limits. Complete Q&A pairs are serialized oldest first. It skips other senders, summaries, tool results, reasoning and raw attachments. It does not cross into a fork parent. Existing prose filters still omit fenced code, quotes and URLs. When space is tight it prioritizes the newest complete pairs and reserves room for output and instructions, conservatively budgeting one UTF-8 byte per input token. A trimmed history is indicated in the suggestion tooltip. The helper does not create a second transcript.
@@ -32,7 +28,7 @@ The last 20 results are in memory per session worker and visible under session R
 
 ### Whole conversation: direct replies
 
-The worker selects framing by API, not model name. All cleaned Q&A records remain user data, oldest first, never instructions. Only direct personal **Whole conversation** calls use the special framing below. Other history modes, Schedule triggers and answer-only Coordinator replies retain one user text. Reading Lens consumes the same result.
+The worker selects framing by API, not model name. All cleaned Q&A records remain user data, oldest first, never instructions. Only direct personal **Whole conversation** calls use the special framing below. Other history modes and Schedule-triggered replies retain one user text. Reading Lens consumes the same result.
 
 | Pi API | Request observed with mocked transport | Cache behavior and limits |
 | --- | --- | --- |

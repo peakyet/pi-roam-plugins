@@ -89,7 +89,7 @@ function marked() {
 	});
 }
 
-it("keeps both helpers available in ordinary subagents and main chat without Coordinator", async () => {
+it("keeps both helpers available in subagent conversations and main chat", async () => {
 	const page = await componentPage({ as: "owner", facets: [{ name: "peakyet.next-prompts", facet: nextPromptsWeb }] });
 	const child = await provider(page, [thread + detail]);
 	// The faux provider uses this prefix to return a scripted tool call rather than text.

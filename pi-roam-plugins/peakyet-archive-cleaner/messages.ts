@@ -6,13 +6,12 @@ import { archiveCleanerPlugin } from "./plugin.ts";
 
 export const messages = archiveCleanerPlugin.messages({
 	en: {
-		deleteThreads: "Delete archived Coordinator threads",
 		deleteAll: "Delete all archived sessions",
 		confirmTitle: (count: number) =>
 			`Delete ${formatNumber(count)} archived ${count === 1 ? "session" : "sessions"}?`,
 		confirmText: "They are removed for good: their workers, their data and their transcripts. This can't be undone.",
 		blockedNote: (count: number) =>
-			`${formatNumber(count)} more stay archived: they are protected or you do not have Move where they live.`,
+			`${formatNumber(count)} more stay archived: bulk deletion requires Move and an installed workspace kind where they live.`,
 		confirmAct: "Delete all",
 		nothing: "No archived sessions here you may delete.",
 		cleanLeftovers: "Clean up leftovers of deleted sessions",
@@ -25,14 +24,13 @@ export const messages = archiveCleanerPlugin.messages({
 			count === 1 ? "1 folder couldn't be removed." : `${formatNumber(count)} folders couldn't be removed.`,
 	},
 	de: {
-		deleteThreads: "Archivierte Coordinator-Threads löschen",
 		deleteAll: "Alle archivierten Sitzungen löschen",
 		confirmTitle: (count: number) =>
 			`${formatNumber(count)} archivierte ${count === 1 ? "Sitzung" : "Sitzungen"} löschen?`,
 		confirmText:
 			"Sie werden endgültig entfernt: ihre Worker, ihre Daten und ihre Transkripte. Das lässt sich nicht rückgängig machen.",
 		blockedNote: (count: number) =>
-			`${formatNumber(count)} weitere bleiben archiviert: Sie sind geschützt oder dir fehlt dort die Move-Berechtigung.`,
+			`${formatNumber(count)} weitere bleiben archiviert: Zum Sammellöschen brauchst du dort die Move-Berechtigung und einen installierten Arbeitsbereichstyp.`,
 		confirmAct: "Alle löschen",
 		nothing: "Keine archivierten Sitzungen hier, die du löschen darfst.",
 		cleanLeftovers: "Reste gelöschter Sitzungen aufräumen",
