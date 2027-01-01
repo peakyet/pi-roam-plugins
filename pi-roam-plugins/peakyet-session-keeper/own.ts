@@ -1,10 +1,10 @@
-// What the archive cleaner's own facets share: the leftovers of deleted sessions on This device (`Leftovers`), for the
+// What Session keeper's own facets share: the leftovers of deleted sessions on This device (`Leftovers`), for the
 // Pi's owners only. A leftover is a session's folder in a machine's uploads or scratch folder whose workspace no longer
 // exists: deleting a session removes its worker and its rows, never those two folders (`plugins/files/attachments.ts`
 // and `plugins/environments/keeper.ts` put them there and nothing removes them).
 
 import { arr, int, method, obj, oneOf, Server, type Static, str } from "@earendil-works/pi-roam/v1";
-import { archiveCleanerPlugin } from "./plugin.ts";
+import { sessionKeeperPlugin } from "./plugin.ts";
 
 /** Where a leftover folder sits: in the machine's uploads folder (`uploads`), or its scratch root (`scratch`). */
 export const LeftoverKind = oneOf("uploads", "scratch");
@@ -62,7 +62,7 @@ export type LeftoverClean = Static<typeof LeftoverClean>;
  * `clean` removes them. Only This device's own folders are read or touched, and only folders named as a workspace id
  * that no workspace has now (an archived session still has its line, so its folders stay).
  */
-export const Leftovers = archiveCleanerPlugin.remote("leftovers", {
+export const Leftovers = sessionKeeperPlugin.remote("leftovers", {
 	version: 1,
 	params: {},
 	hostAddress: () => Server(),

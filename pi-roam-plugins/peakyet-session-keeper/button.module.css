@@ -22,3 +22,19 @@
 		opacity: 1;
 	}
 }
+
+/* A session row's Archive button: in the desktop row's reveal cell (shown with ⋯ on hover or keyboard focus, laid out
+ * so the row never shifts), or on a phone after the row's time in its end cell, always shown as ⋯ is there. */
+.archive {
+	flex: none;
+}
+
+.cellArchive {
+	margin-inline-start: var(--semantic-dimension-space-gap-x-small);
+}
+
+@media (width < 48rem) {
+	.cellArchive {
+		min-inline-size: var(--semantic-dimension-size-medium);
+	}
+}

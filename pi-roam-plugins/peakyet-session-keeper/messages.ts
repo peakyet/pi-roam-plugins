@@ -1,11 +1,12 @@
-// The plugin's texts people read: the Archive fold's delete button, the confirm and its outcome; and the leftovers
-// button that removes the uploads and scratch folders of deleted sessions.
+// The plugin's texts people read: the Archive button on a session row; the Archive fold's delete button, the confirm
+// and its outcome; and the leftovers button that removes the uploads and scratch folders of deleted sessions.
 
 import { formatNumber } from "@earendil-works/pi-roam/v1";
-import { archiveCleanerPlugin } from "./plugin.ts";
+import { sessionKeeperPlugin } from "./plugin.ts";
 
-export const messages = archiveCleanerPlugin.messages({
+export const messages = sessionKeeperPlugin.messages({
 	en: {
+		archive: "Archive",
 		deleteAll: "Delete all archived sessions",
 		confirmTitle: (count: number) =>
 			`Delete ${formatNumber(count)} archived ${count === 1 ? "session" : "sessions"}?`,
@@ -24,6 +25,7 @@ export const messages = archiveCleanerPlugin.messages({
 			count === 1 ? "1 folder couldn't be removed." : `${formatNumber(count)} folders couldn't be removed.`,
 	},
 	de: {
+		archive: "Archivieren",
 		deleteAll: "Alle archivierten Sitzungen löschen",
 		confirmTitle: (count: number) =>
 			`${formatNumber(count)} archivierte ${count === 1 ? "Sitzung" : "Sitzungen"} löschen?`,

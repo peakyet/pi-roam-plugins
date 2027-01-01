@@ -9,14 +9,14 @@ import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { CodingRailSections, type RailModel } from "@earendil-works/pi-roam/v1/web/coding";
 import { waitFor } from "@testing-library/dom";
-import { archiveCleanerPlugin } from "../plugin.ts";
+import { sessionKeeperPlugin } from "../plugin.ts";
 import { clearLeftovers, listRoots, placeLeftover } from "./leftovers.component.node.ts";
 
 /** The rail pieces a test draws: the built-in Archive fold and this plugin's section, as the rail draws them. */
 function RailHarness({ root }: { readonly root: WorkspaceId }) {
 	const sections = useRegistry(CodingRailSections) ?? [];
 	const Archive = sections.find((section) => section.part === "pi.coding.archive-section")?.component;
-	const Ours = sections.find((section) => section.part === archiveCleanerPlugin.id("section"))?.component;
+	const Ours = sections.find((section) => section.part === sessionKeeperPlugin.id("section"))?.component;
 	const model = undefined as unknown as RailModel;
 	return (
 		<>

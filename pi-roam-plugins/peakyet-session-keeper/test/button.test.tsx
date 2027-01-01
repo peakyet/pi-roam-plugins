@@ -9,13 +9,13 @@ import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { CodingRailSections, type RailModel } from "@earendil-works/pi-roam/v1/web/coding";
 import { waitFor } from "@testing-library/dom";
-import { archiveCleanerPlugin } from "../plugin.ts";
+import { sessionKeeperPlugin } from "../plugin.ts";
 
 /** The rail pieces a test draws: the built-in Archive fold and this plugin's section, as the rail draws them. */
 function RailHarness({ root }: { readonly root: WorkspaceId }) {
 	const sections = useRegistry(CodingRailSections) ?? [];
 	const Archive = sections.find((section) => section.part === "pi.coding.archive-section")?.component;
-	const Ours = sections.find((section) => section.part === archiveCleanerPlugin.id("section"))?.component;
+	const Ours = sections.find((section) => section.part === sessionKeeperPlugin.id("section"))?.component;
 	const model = undefined as unknown as RailModel;
 	return (
 		<>
@@ -71,7 +71,7 @@ it("deletes every archived session after one confirm", async () => {
 	});
 	assert.notEqual(await page.things.workspace(live), undefined, "the live session stays");
 	assert.notEqual(await page.things.workspace(page.pi), undefined, "the root stays");
-	assert.equal(document.querySelector("[data-archive-cleaner-note]"), null, "no message is shown after deleting");
+	assert.equal(document.querySelector("[data-session-keeper-note]"), null, "no message is shown after deleting");
 });
 
 it("cleans up a session in a live project but leaves an archived project alone", async () => {

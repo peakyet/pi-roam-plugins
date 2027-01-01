@@ -1,7 +1,7 @@
 {
-	"name": "peakyet-archive-cleaner",
-	"version": "0.2.0",
-	"description": "Deletes archived sessions in one click, and cleans up what deleted sessions leave on This device: their uploads and scratch folders.",
+	"name": "peakyet-session-keeper",
+	"version": "0.3.0",
+	"description": "Archives sessions in one click from the coding rail, deletes archived sessions in one go, and cleans up what deleted sessions leave on This device: their uploads and scratch folders.",
 	"keywords": [
 		"pi-roam-plugin"
 	],

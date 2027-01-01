@@ -1,4 +1,4 @@
-// The archive cleaner on the server: `Leftovers`, the folders deleted sessions leave on This device — its uploads folder
+// Session keeper on the server: `Leftovers`, the folders deleted sessions leave on This device — its uploads folder
 // (`<Pi's uploads>/<workspace>`) and scratch root (`<Pi's uploads>/../scratch/<session>`) — served for the Pi's owners
 // only (`admitOwner`). Everything it reads and removes lies in those two roots of the machine the server runs on, placed
 // as Pi's own machine paths put them (`envPathsOn` on This device's home); it never names another machine, nor a path

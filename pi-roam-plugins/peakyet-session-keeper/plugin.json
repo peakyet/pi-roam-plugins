@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "peakyet.session-keeper",
+	"version": "0.3.0",
+	"title": "Session keeper",
+	"description": "Archives sessions in one click from the coding rail, deletes archived sessions in one go, and cleans up what deleted sessions leave on This device: their uploads and scratch folders."
+}

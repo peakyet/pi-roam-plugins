@@ -23,7 +23,7 @@ let roots: { uploads: string; scratch: string };
 let now: number;
 
 beforeEach(async () => {
-	folder = await mkdtemp(join(tmpdir(), "archive-cleaner-leftovers-"));
+	folder = await mkdtemp(join(tmpdir(), "session-keeper-leftovers-"));
 	env = new NodeExecutionEnv({ cwd: "/" });
 	roots = { uploads: join(folder, "uploads"), scratch: join(folder, "scratch") };
 	now = Date.now();
