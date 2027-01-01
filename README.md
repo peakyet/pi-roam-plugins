@@ -6,6 +6,7 @@ A set of plugins for Pi Roam, built for the peakyet project. Each folder under `
 
 | Folder | Plugin | What it does |
 | --- | --- | --- |
+| `inline-artifacts` | `inline.artifacts` — Inline artifacts | Shows the widgets and documents a session's agent makes under the turn in the conversation, live and usable in place. |
 | `peakyet-archive-cleaner` | `peakyet.archive-cleaner` — Archive cleaner | Deletes archived sessions in one click, and cleans up what deleted sessions leave on This device (their uploads and scratch folders). |
 | `peakyet-live-page` | `peakyet.live-page` — Live page | Previews HTML files of the peakyet project with their scripts and sibling files running, with a reading toolbar, equation magnifier, bookmarks and highlights; sends questions about a selected passage or area to the session's agent. |
 | `peakyet-next-prompts` | `peakyet.next-prompts` — Next Prompts | Suggests two editable follow-up drafts above the prompt box after an answer. The model, the Q&A history window (up to Whole conversation) and the shared helper are chosen in **Your settings → Conversation helper**. |
@@ -18,6 +19,7 @@ See each folder's `README.md` for details and its `CHANGELOG.md` for changes.
 
 ```
 pi-roam-plugins/
+  inline-artifacts/
   peakyet-archive-cleaner/
   peakyet-live-page/
   peakyet-next-prompts/
