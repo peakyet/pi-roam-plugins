@@ -1,8 +1,0 @@
-{
-	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
-	"name": "inline.artifacts",
-	"version": "0.1.0",
-	"title": "Inline artifacts",
-	"description": "Shows the widgets and documents a session's agent makes under the turn in the conversation, live and usable in place.",
-	"icon": "layers"
-}
