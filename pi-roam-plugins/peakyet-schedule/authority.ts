@@ -121,14 +121,18 @@ async function prepareTarget(kind: "target" | "local", scope: Scope, root: Root,
 	return permission;
 }
 
+/** Resolves extra data (a thread target) after the worker's access is confirmed, before the final check and write. */
+export type WorkerResolve<R> = (root: Ctx<PiRoamPrincipal>, session: SessionId, agentThing: ThingId) => Promise<R>;
+
 // These are the operations, not just approval helpers: no async boundary between the final check and queue access.
-export async function withWorkerSchedule<T>(
+export async function withWorkerSchedule<T, R = undefined>(
 	source: SessionId,
 	target: SessionId,
 	root: Root,
 	lookup: CurrentQueue,
-	use: (queue: Queue, scope: Scope) => T,
+	use: (queue: Queue, scope: Scope, resolved: R) => T,
 	prepared?: PreparedHook,
+	resolve?: WorkerResolve<R>,
 ): Promise<T> {
 	const queue = currentQueue(root, lookup);
 	const local = source === target ? queue.agentOwner(source) : undefined;
@@ -136,18 +140,42 @@ export async function withWorkerSchedule<T>(
 	if (cross && currentSource(cross, root)) {
 		const scope = { person: cross.scope.person, session: target };
 		const permission = source === target ? cross.permission : await prepareTarget("target", scope, root, prepared);
-		const current = currentQueue(root, lookup);
+		let current = currentQueue(root, lookup);
 		if (currentSource(cross, root)) {
 			if (!currentSend(permission, root))
 				throw forbidden("Schedule: the machine owner cannot send to the target session.");
-			return use(current, scope);
+			let resolved = undefined as R;
+			if (resolve !== undefined) {
+				const agentThing = currentSend(permission, root)?.agentThing;
+				if (!agentThing) throw forbidden("Schedule: access changed.");
+				resolved = await resolve(root, target, agentThing);
+				current = currentQueue(root, lookup);
+				if (!currentSource(cross, root)) throw forbidden(CROSS_ACCESS);
+				if (!currentSend(permission, root)) throw forbidden("Schedule: access changed.");
+			}
+			return use(current, scope, resolved);
 		}
 	}
 	if (local) {
 		const scope = { person: local, session: source };
 		const permission = await prepareTarget("local", scope, root, prepared);
-		const current = currentQueue(root, lookup);
-		if (currentSend(permission, root) && current.agentOwner(source) === local) return use(current, scope);
+		let current = currentQueue(root, lookup);
+		if (currentSend(permission, root) && current.agentOwner(source) === local) {
+			let resolved = undefined as R;
+			if (resolve !== undefined) {
+				const agentThing = currentSend(permission, root)?.agentThing;
+				if (!agentThing) throw forbidden("Schedule: access changed.");
+				resolved = await resolve(root, source, agentThing);
+				current = currentQueue(root, lookup);
+				if (!currentSend(permission, root) || current.agentOwner(source) !== local) {
+					root.abortSignal?.throwIfAborted();
+					throw forbidden(
+						"Schedule: an owner must enable local Agent access and be able to send to this session.",
+					);
+				}
+			}
+			return use(current, scope, resolved);
+		}
 	}
 	root.abortSignal?.throwIfAborted();
 	throw forbidden(

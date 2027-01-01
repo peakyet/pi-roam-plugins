@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { it } from "node:test";
-import { Queue, type Scope } from "../queue.ts";
+import { DeliveryError, Queue, type Scope } from "../queue.ts";
 
 const scope = { session: "s", person: "p" } as Scope;
 const draft = { prompt: "Hello", at: 100, repeat: "once" } as const;
@@ -81,7 +82,9 @@ it("clears only completed entries of the calling owner across sessions", async (
 	t.after(() => q.db.close());
 	const otherSession = { ...scope, session: "elsewhere" } as Scope;
 	const otherOwner = { ...scope, person: "someone" } as Scope;
-	const insert = q.db.prepare("INSERT INTO jobs VALUES (?, ?, ?, ?, ?, ?, ?, 0, '')");
+	const insert = q.db.prepare(
+		"INSERT INTO jobs (id, person, session, prompt, at, repeat, status, last, result) VALUES (?, ?, ?, ?, ?, ?, ?, 0, '')",
+	);
 	const seed = (id: string, who: Scope, status: string, repeat = "once") =>
 		insert.run(id, who.person, who.session, id, draft.at, repeat, status);
 	seed("done-a", scope, "done");
@@ -128,4 +131,80 @@ it("opens databases with or without a legacy cross-session grant without changin
 			reopened.db.close();
 		}
 	}
+});
+
+it("stores and edits thread targets without changing main-agent tasks", (t) => {
+	const q = new Queue(":memory:");
+	t.after(() => q.db.close());
+	const [main] = q.add(scope, draft, 0);
+	assert.ok(main);
+	assert.equal("thread" in main, false);
+	assert.throws(() => q.add(scope, { ...draft, thread: "   " }, 0), /subagent/);
+	assert.throws(() => q.add(scope, { ...draft, thread: "main" }, 0), /main agent/);
+	q.add(scope, { ...draft, at: 200, prompt: "Thread", thread: "reviewer" }, 0);
+	const before = q.list(scope).find((task) => task.thread === "reviewer");
+	assert.ok(before);
+	q.edit(scope, before.id, before, { prompt: "Kept", at: 300, repeat: "once" }, 0);
+	let edited = q.list(scope).find((task) => task.id === before.id);
+	assert.ok(edited);
+	assert.equal(edited.thread, "reviewer");
+	assert.equal(edited.prompt, "Kept");
+	assert.throws(() => q.edit(scope, before.id, before, { prompt: "Stale", at: 400, repeat: "once" }, 0));
+	q.edit(scope, before.id, edited, { prompt: "Changed", at: 400, repeat: "once", thread: "builder" }, 0);
+	edited = q.list(scope).find((task) => task.id === before.id);
+	assert.ok(edited);
+	assert.equal(edited.thread, "builder");
+	q.edit(scope, before.id, edited, { prompt: "Main", at: 500, repeat: "once", thread: null }, 0);
+	edited = q.list(scope).find((task) => task.id === before.id);
+	assert.ok(edited);
+	assert.equal("thread" in edited, false);
+	const cards = q.board(scope.person);
+	assert.equal("thread" in cards.find((card) => card.at === 500)!, false);
+	q.add(scope, { ...draft, at: 600, prompt: "Board thread", thread: "reviewer" }, 0);
+	assert.equal(q.board(scope.person).find((card) => card.at === 600)?.thread, "reviewer");
+});
+it("migrates old task tables and records thread delivery outcomes", async (t) => {
+	const dir = mkdtempSync(join(tmpdir(), "schedule-old-"));
+	const file = join(dir, "queue.sqlite");
+	t.after(() => rmSync(dir, { recursive: true, force: true }));
+	const old = new DatabaseSync(file);
+	old.exec(
+		"CREATE TABLE jobs(id TEXT PRIMARY KEY,person TEXT,session TEXT,prompt TEXT,at INTEGER,repeat TEXT,status TEXT,last INTEGER,result TEXT) STRICT",
+	);
+	old.prepare(
+		"INSERT INTO jobs (id,person,session,prompt,at,repeat,status,last,result) VALUES ('old',?,?,?,?,?, 'active',0,'')",
+	).run(scope.person, scope.session, "Legacy", 100, "once");
+	old.close();
+	const q = new Queue(file);
+	t.after(() => q.db.close());
+	const [legacy] = q.list(scope);
+	assert.ok(legacy);
+	assert.equal("thread" in legacy, false);
+	await q.tick(150, async (job) => {
+		assert.equal(job.thread, null);
+	});
+	assert.equal(q.list(scope).find((task) => task.id === "old")?.result, "Sent to Pi");
+	q.add(scope, { ...draft, at: 200, prompt: "Thread prompt", thread: "reviewer" }, 0);
+	await q.tick(250, async (job) => `Sent to thread “${job.thread}”`);
+	const done = q.list(scope).find((task) => task.prompt === "Thread prompt");
+	assert.ok(done);
+	assert.equal(done.status, "done");
+	assert.equal(done.thread, "reviewer");
+	assert.equal(done.result, "Sent to thread “reviewer”");
+	q.add(scope, { ...draft, at: 300, prompt: "Missing", thread: "ghost" }, 0);
+	await q.tick(350, async (job) => {
+		throw new DeliveryError(`Thread “${job.thread}” is not a subagent of this session.`);
+	});
+	const failed = q.list(scope).find((task) => task.prompt === "Missing");
+	assert.ok(failed);
+	assert.equal(failed.status, "failed");
+	assert.equal(failed.thread, "ghost");
+	assert.match(failed.result, /ghost/);
+	q.add(scope, { ...draft, at: 400, repeat: "hourly", prompt: "Repeat", thread: "reviewer" }, 0);
+	await q.tick(450, async (job) => `Sent to thread “${job.thread}”`);
+	const repeated = q.list(scope).find((task) => task.prompt === "Repeat");
+	assert.ok(repeated);
+	assert.equal(repeated.status, "active");
+	assert.equal(repeated.thread, "reviewer");
+	assert.equal(repeated.at, 400 + 3600000);
 });

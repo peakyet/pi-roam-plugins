@@ -198,7 +198,10 @@ function OwnerView({
 			{back && <div className={styles.actions}>{back}</div>}
 			<header className={styles.viewHeader}>
 				<h1>Schedule</h1>
-				<p>Send prompts to a session’s main agent at a future time, even when this browser is closed.</p>
+				<p>
+					Send prompts to a session’s main agent or one of its threads at a future time, even when this browser is
+					closed.
+				</p>
 			</header>
 			{owner ? (
 				<>

@@ -3,5 +3,5 @@
 	"name": "peakyet.schedule",
 	"version": "0.8.0",
 	"title": "Schedule",
-	"description": "Schedule one-time and repeating prompts for a session’s main agent."
+	"description": "Schedule one-time and repeating prompts for a session’s main agent or one of its threads."
 }

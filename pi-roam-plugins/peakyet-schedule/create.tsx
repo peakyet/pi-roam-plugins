@@ -259,6 +259,7 @@ export function TaskForm({
 					{Intl.DateTimeFormat().resolvedOptions().timeZone} ·{" "}
 					{at > Date.now() ? "Missed runs catch up once." : "Choose a future time."}
 				</small>
+				<small>New tasks here go to the session’s main agent.</small>
 				<div className={styles.actions}>
 					<Button
 						hierarchy="primary"

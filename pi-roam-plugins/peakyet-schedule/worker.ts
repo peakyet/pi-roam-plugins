@@ -20,7 +20,8 @@ export default defineFacet((host) => {
 				name: schedulePlugin.id("agent"),
 				namespace: {
 					name: "schedule",
-					description: "List and manage delegated scheduled prompts in this or other sessions.",
+					description:
+						"List and manage scheduled prompts for a session’s main agent or one of its subagents (threads), in this or other sessions.",
 				},
 				tools: tools(session),
 			}),
@@ -32,6 +33,8 @@ const ACCESS =
 	" Omit target for this session. The machine owner’s unshared sessions can use a different target if the owner can send there. Use schedule__sessions to discover targets with tasks.";
 const TIME =
 	" The first run (at) is a future Unix timestamp in milliseconds; repeat is once, hourly, daily, or weekly.";
+const THREAD =
+	" Pass thread to target one of the session’s subagents by name (as pi__subagents__tools__list shows) instead of its main agent. The subagent must exist in the target session now; an archived one is restored when the prompt is due. Missing, renamed-away or otherwise gone threads fail the task clearly and never fall back to the main agent. Tasks for a thread include thread in list results.";
 
 function tools(session: SessionId) {
 	return [
@@ -49,7 +52,7 @@ function tools(session: SessionId) {
 		}),
 		defineTool({
 			name: "schedule__list",
-			description: `Lists the delegated owner's scheduled prompts in the target session, returning { tasks }.${ACCESS}`,
+			description: `Lists the delegated owner's scheduled prompts in the target session, returning { tasks }. A task’s thread names the subagent it targets instead of the main agent.${ACCESS}`,
 			parameters: AgentTarget,
 			structuredOutputSchema: SessionTasks,
 			replay: "safe",
@@ -58,7 +61,7 @@ function tools(session: SessionId) {
 		}),
 		defineTool({
 			name: "schedule__add",
-			description: `Schedules a prompt for the target session's main agent and returns { tasks }.${TIME}${ACCESS}`,
+			description: `Schedules a prompt for the target session's main agent, or for a subagent when thread is given, and returns { tasks }.${TIME}${THREAD}${ACCESS}`,
 			parameters: AgentDraft,
 			structuredOutputSchema: SessionTasks,
 			execute: async (args, _api, context) =>
@@ -66,7 +69,7 @@ function tools(session: SessionId) {
 		}),
 		defineTool({
 			name: "schedule__edit",
-			description: `Replaces the prompt, time and repeat of an active or paused task. Pass its unchanged record (before) from schedule__list and the replacement (draft). Returns { tasks }.${TIME}${ACCESS}`,
+			description: `Replaces the prompt, time, repeat and thread of an active or paused task. Pass its unchanged record (before) from schedule__list and the replacement (draft). In draft, leave thread out to keep the current target, pass thread: null to target the main agent, or a subagent name to target that thread. Returns { tasks }.${TIME}${THREAD}${ACCESS}`,
 			parameters: AgentEdit,
 			structuredOutputSchema: SessionTasks,
 			execute: async (args, _api, context) =>

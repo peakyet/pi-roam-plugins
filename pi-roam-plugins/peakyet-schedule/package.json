@@ -1,7 +1,7 @@
 {
 	"name": "peakyet-schedule",
 	"version": "0.8.0",
-	"description": "Schedule one-time and repeating prompts for a session’s main agent.",
+	"description": "Schedule one-time and repeating prompts for a session’s main agent or one of its threads.",
 	"keywords": [
 		"pi-roam-plugin"
 	],

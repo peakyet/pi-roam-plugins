@@ -4,6 +4,8 @@
 
 The session clock opens a native Schedule tab. The sidebar opens a non-modal manager in the same Pi window. Both use stacked task blocks and inline forms.
 
+Agents can schedule prompts directly for a session’s subagent (thread): `schedule__add` and `schedule__edit` accept an optional `thread` (a subagent’s name), and delivery goes to that subagent instead of the session’s main agent, restoring an archived subagent when due. Missing or gone threads fail the task with a clear result and never fall back to the main agent. Task records include `thread`, and the Schedule UI shows a task’s thread target.
+
 ## [0.8.0]
 
 The machine owner's unshared session agents can manage schedules across sessions using Pi's current access rules. Removed the old cross-session switch; the clock's local-only fallback remains.

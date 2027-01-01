@@ -3,6 +3,7 @@ import {
 	bool,
 	int,
 	method,
+	nul,
 	obj,
 	oneOf,
 	opt,
@@ -10,6 +11,7 @@ import {
 	SessionId,
 	type Static,
 	str,
+	union,
 } from "@earendil-works/pi-roam/v1";
 import { schedulePlugin } from "./plugin.ts";
 
@@ -20,12 +22,15 @@ const fields = {
 };
 export const Draft = obj(fields);
 export type Draft = Static<typeof Draft>;
+const threadName = str({ min: 1, max: 200 });
+const threadChoice = opt(union([threadName, nul()]));
 const details = {
 	...fields,
 	id: str(),
 	status: oneOf("active", "paused", "done", "failed", "sending"),
 	last: int(),
 	result: str(),
+	thread: opt(threadName),
 };
 export const Task = obj(details);
 export type Task = Static<typeof Task>;
@@ -34,8 +39,10 @@ const action = oneOf("pause", "resume", "delete");
 const Change = obj({ id: taskId, action });
 const sessionTarget = { target: opt(SessionId) };
 export const AgentTarget = obj(sessionTarget);
-export const AgentDraft = obj({ ...sessionTarget, ...fields });
-export const AgentEdit = obj({ ...sessionTarget, before: Task, draft: Draft });
+export const ThreadDraft = obj({ ...fields, thread: threadChoice });
+export type ThreadDraft = Static<typeof ThreadDraft>;
+export const AgentDraft = obj({ ...sessionTarget, ...fields, thread: threadChoice });
+export const AgentEdit = obj({ ...sessionTarget, before: Task, draft: ThreadDraft });
 export const AgentTaskId = obj({ ...sessionTarget, id: taskId });
 const AgentChange = obj({ ...sessionTarget, id: taskId, action });
 export const ScheduledSessions = obj({ sessions: arr(SessionId) });

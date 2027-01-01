@@ -91,7 +91,8 @@ export function Board({
 	}
 
 	const problem = (!creating && !editing ? error : undefined) ?? loadError;
-	const matches = (cards ?? []).filter((task) => task.prompt.toLowerCase().includes(search.trim().toLowerCase()));
+	const query = search.trim().toLowerCase();
+	const matches = (cards ?? []).filter((task) => `${task.prompt} ${task.thread ?? ""}`.toLowerCase().includes(query));
 	const visible = matches
 		.filter((task) => filter === "All" || lane[task.status] === filter)
 		.sort((a, b) => {
@@ -310,6 +311,7 @@ function Editor({
 					</label>
 				</div>
 				{!(at > Date.now()) && <small>Choose a future time.</small>}
+				{task.thread && <small>Delivers to thread “{task.thread}”.</small>}
 				{task.status === "paused" && <small>Saving keeps this task paused.</small>}
 				<div className={styles.actions}>
 					<Button hierarchy="primary" type="submit" disabled={pending || !prompt.trim() || !(at > Date.now())}>
