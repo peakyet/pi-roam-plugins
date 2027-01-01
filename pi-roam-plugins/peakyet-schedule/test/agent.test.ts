@@ -11,10 +11,17 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { callerKey, SessionAccess } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { owner, TEST_MODEL_PROVIDER, testHarness, testServer, thingsStore } from "@earendil-works/pi-roam/v1/testing";
+import {
+	builtInPlugin,
+	owner,
+	TEST_MODEL_PROVIDER,
+	testHarness,
+	testServer,
+	thingsStore,
+} from "@earendil-works/pi-roam/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
 import { discoverWorkerSchedules, withWorkerSchedule } from "../authority.ts";
-import { AgentSchedule, Manager, Schedule } from "../own.ts";
+import { AgentSchedule, Manager, Schedule, type Task } from "../own.ts";
 import { Queue } from "../queue.ts";
 import { stage } from "./stage.ts";
 
@@ -271,6 +278,32 @@ it("decides prepared worker ACLs only at queue use and after the whole discovery
 		}
 	});
 
+	await t.test("a source share while resolving a thread blocks the write", async () => {
+		const entered = Promise.withResolvers<void>();
+		const resume = Promise.withResolvers<void>();
+		const writing = server.host.root(
+			(root) =>
+				withWorkerSchedule(source, first, root, lookup, put, undefined, async () => {
+					entered.resolve();
+					await resume.promise;
+				}),
+			context,
+		);
+		const denied = assert.rejects(writing, /machine owner’s unshared sessions/);
+		try {
+			await entered.promise;
+			await store.setRole({ ...share, role: "viewer", source: by, by }, context);
+		} finally {
+			resume.resolve();
+		}
+		try {
+			await denied;
+			assert.deepEqual(queue.list({ person, session: first }), []);
+		} finally {
+			await store.unsetRole(share, context);
+		}
+	});
+
 	await t.test("discovery rechecks an already-prepared target after its other target resolves", async () => {
 		put(queue, { person, session: first });
 		put(queue, { person, session: last });
@@ -426,7 +459,9 @@ it("only admitted owners clear their own completed history", async (t) => {
 	const guest = await store.createPerson({ name: "Second owner", madeBy: { kind: "manual" } }, context);
 	await store.setOwner({ person: guest, owner: true }, context);
 	const second: PiRoamPrincipal = { kind: "person", person: guest, name: "Guest" };
-	const insert = db.prepare("INSERT INTO jobs VALUES (?, ?, ?, ?, ?, ?, ?, 0, '')");
+	const insert = db.prepare(
+		"INSERT INTO jobs (id, person, session, prompt, at, repeat, status, last, result) VALUES (?, ?, ?, ?, ?, ?, ?, 0, '')",
+	);
 	insert.run("done-1", principal.person, h.session, "Finished", at, "once", "done");
 	insert.run("done-2", principal.person, other, "Finished elsewhere", at, "once", "done");
 	insert.run("done-guest", guest, h.session, "Guest history", at, "once", "done");
@@ -447,5 +482,111 @@ it("only admitted owners clear their own completed history", async (t) => {
 	await assert.rejects(
 		server.host.root((ctx) => ctx.get(Manager, {}), context, { principal: second }),
 		/owner.s only/,
+	);
+});
+
+it("accepts thread targets in agent schedules, validates them, and edits them explicitly", async (t) => {
+	const { cwd, close } = stage();
+	const server = await testServer({ plugins: [cwd, TEST_MODEL_PROVIDER] }, context).catch((error: unknown) => {
+		close();
+		throw error;
+	});
+	t.after(async () => {
+		try {
+			await server.close(context);
+		} finally {
+			close();
+		}
+	});
+	const h = await testHarness(
+		server,
+		{ plugins: [cwd, builtInPlugin("subagents")], settings: "agent thing" },
+		context,
+	);
+	t.after(async () => {
+		await h.close(context);
+	});
+	type Step = Parameters<typeof h.respond>[0][number];
+	async function script(code: string, extra: readonly Step[] = []) {
+		h.respond([
+			fauxAssistantMessage([fauxToolCall("codemode", { code })], { stopReason: "toolUse" }),
+			...extra,
+			fauxAssistantMessage([fauxText("Done.")]),
+		]);
+		assert.equal((await h.ask("Manage the thread schedule.", context)).status, "done");
+		const result = h.results().at(-1);
+		assert.ok(result);
+		return result;
+	}
+	function output<T>(result: { text: string }): T {
+		return JSON.parse(result.text.slice(result.text.indexOf("{"))) as T;
+	}
+	const spawned = output<{
+		spawned: { text?: string };
+		agents: { name: string; conversation: string }[];
+	}>(
+		await script(
+			`const spawned = await tools.pi__subagents__tools__spawn({ name: "reviewer", task: "Say ready.", wait: true });
+			 const listed = await tools.pi__subagents__tools__list({});
+			 return { spawned, agents: listed.agents };`,
+			[fauxAssistantMessage([fauxText("Ready.")])],
+		),
+	);
+	assert.equal(spawned.spawned.text, "Ready.");
+	assert.equal(spawned.agents.find((agent) => agent.name === "reviewer")?.conversation !== undefined, true);
+
+	const added = output<{ added: Task; listed: Task[] }>(
+		await script(
+			`const { tasks } = await tools.schedule__add({ prompt: "Thread task", at: Date.now() + 3600000, repeat: "daily", thread: "reviewer" });
+			 const added = tasks.find((task) => task.prompt === "Thread task");
+			 const { tasks: listed } = await tools.schedule__list({});
+			 return { added, listed };`,
+		),
+	);
+	assert.equal(added.added.thread, "reviewer");
+	assert.equal(added.listed.find((task) => task.id === added.added.id)?.thread, "reviewer");
+
+	const edited = output<{ kept: Task; cleared: Task; retargeted: Task }>(
+		await script(
+			`const { tasks } = await tools.schedule__list({});
+			 const before = tasks.find((task) => task.prompt === "Thread task");
+			 const { tasks: keptTasks } = await tools.schedule__edit({ before, draft: { prompt: "Kept", at: before.at, repeat: before.repeat } });
+			 const kept = keptTasks.find((task) => task.id === before.id);
+			 const { tasks: clearedTasks } = await tools.schedule__edit({ before: kept, draft: { prompt: "Cleared", at: kept.at, repeat: kept.repeat, thread: null } });
+			 const cleared = clearedTasks.find((task) => task.id === before.id);
+			 const { tasks: retargetedTasks } = await tools.schedule__edit({ before: cleared, draft: { prompt: "Retargeted", at: cleared.at, repeat: cleared.repeat, thread: "reviewer" } });
+			 const retargeted = retargetedTasks.find((task) => task.id === before.id);
+			 return { kept, cleared, retargeted };`,
+		),
+	);
+	assert.equal(edited.kept.thread, "reviewer");
+	assert.equal(edited.cleared.thread, undefined);
+	assert.equal(edited.retargeted.thread, "reviewer");
+
+	assert.match(
+		(
+			await script(
+				`return await tools.schedule__add({ prompt: "No thread", at: Date.now() + 3600000, repeat: "once", thread: "ghost" });`,
+			)
+		).text,
+		/no subagent named/,
+	);
+	assert.match(
+		(
+			await script(
+				`const { tasks } = await tools.schedule__list({});
+				 const before = tasks.find((task) => task.id === ${JSON.stringify(edited.retargeted.id)});
+				 return await tools.schedule__edit({ before, draft: { prompt: "Bad", at: before.at, repeat: before.repeat, thread: "ghost" } });`,
+			)
+		).text,
+		/no subagent named/,
+	);
+	const remaining = output<{ tasks: Task[] }>(
+		await script(`const { tasks } = await tools.schedule__list({}); return { tasks };`),
+	);
+	assert.equal(remaining.tasks.find((task) => task.id === edited.retargeted.id)?.prompt, "Retargeted");
+	assert.equal(
+		remaining.tasks.some((task) => task.prompt === "No thread" || task.prompt === "Bad"),
+		false,
 	);
 });

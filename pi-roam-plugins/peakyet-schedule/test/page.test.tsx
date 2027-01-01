@@ -12,7 +12,12 @@ import { fireEvent, waitFor, within } from "@testing-library/dom";
 import { useState } from "react";
 import { Manager, Schedule } from "../own.ts";
 import { provider } from "./provider.node.ts";
-import { deleteScheduleFixtures, seedScheduleHistory } from "./schedule-fixture.node.ts";
+import {
+	deleteScheduleFixtures,
+	deleteThreadTask,
+	seedScheduleHistory,
+	seedThreadTask,
+} from "./schedule-fixture.node.ts";
 
 function NativePage() {
 	const Frame = useRegistry(PageRoot);
@@ -333,6 +338,36 @@ it("clears completed history even when filtered, and shows operation errors", as
 		assert.ok(page.screen.getByText("Upcoming fixture"));
 	} finally {
 		await deleteScheduleFixtures(session);
+	}
+});
+
+it("shows a task’s thread target in the manager and keeps it when editing", async () => {
+	const page = await atStart();
+	const session = sessionOf(
+		await page.things.makeWorkspace({
+			kind: SessionWorkspace.name,
+			workspace: page.pi,
+			name: "Thread fixture session",
+			input: {},
+			by: { kind: "manual" },
+		}),
+	);
+	await seedThreadTask(page.person, session);
+	try {
+		page.render(<NativePage />);
+		await page.loaded();
+		await click(page, "Schedules");
+		await page.screen.findByText("Thread fixture");
+		await page.screen.findByText("Thread: reviewer");
+		await click(page, "Edit");
+		const editor = await page.screen.findByRole("region", { name: "Edit task" });
+		within(editor).getByText("Delivers to thread “reviewer”.");
+		await page.user.type(within(editor).getByRole("textbox", { name: "Prompt" }), " updated");
+		await click(page, "Save changes");
+		await page.screen.findByText("Thread fixture updated");
+		await page.screen.findByText("Thread: reviewer");
+	} finally {
+		await deleteThreadTask(session);
 	}
 });
 

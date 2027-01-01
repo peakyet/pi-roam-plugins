@@ -103,6 +103,7 @@ export function TaskRow({
 				</span>
 				<time dateTime={new Date(task.at).toISOString()}>{stamp(task.at)}</time>
 				<span>{cadence[task.repeat]}</span>
+				{task.thread && <span>{`Thread: ${task.thread}`}</span>}
 			</div>
 			{task.prompt.length > 150 ? (
 				<details className={styles.prompt}>
